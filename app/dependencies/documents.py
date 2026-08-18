@@ -3,12 +3,12 @@ from app.dependencies.agent import financial_data_repository
 from app.domain.services.financial_statement_mapper import (
     FinancialStatementMapper,
 )
-from app.infrastructure.parsers.fake_document_parser import FakeDocumentParser
+from app.infrastructure.parsers.text_document_parser import TextDocumentParser
 
 
 def get_ingest_document_use_case() -> IngestDocumentUseCase:
 
-    parser = FakeDocumentParser()
+    parser = TextDocumentParser()
 
     mapper = FinancialStatementMapper()
 
