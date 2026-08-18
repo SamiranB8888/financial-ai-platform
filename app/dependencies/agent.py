@@ -10,11 +10,12 @@ from app.infrastructure.repositories.financial_data_repository import (
 )
 
 
+financial_data_repository = InMemoryFinancialDataRepository()
+
+
 def get_ask_question_use_case() -> AskQuestionUseCase:
 
     llm_client = FakeLLMClient()
-
-    financial_data_repository = InMemoryFinancialDataRepository()
 
     analyzer = FinancialAnalyzer()
 
