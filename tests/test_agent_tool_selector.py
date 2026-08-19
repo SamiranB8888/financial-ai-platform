@@ -8,7 +8,6 @@ from app.domain.entities.financial_analysis_result import (
     FinancialAnalysisResult,
 )
 from app.domain.entities.financial_data import FinancialData
-from app.domain.services.question_metric_mapper import QuestionMetricMapper
 
 
 class StubAgentTool(AgentTool):
@@ -46,9 +45,17 @@ def create_tools() -> dict[str, AgentTool]:
 
 
 def create_selector() -> KeywordAgentToolSelector:
-    return KeywordAgentToolSelector(
-        metric_mapper=QuestionMetricMapper(),
-    )
+    return KeywordAgentToolSelector()
+
+
+def test_selector_returns_a_list():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select("What is the current ratio?", tools)
+
+    assert isinstance(selected_tools, list)
 
 
 def test_current_ratio_question_selects_analyze_current_ratio_tool():
@@ -56,9 +63,10 @@ def test_current_ratio_question_selects_analyze_current_ratio_tool():
     selector = create_selector()
     tools = create_tools()
 
-    selected_tool = selector.select("What is the current ratio?", tools)
+    selected_tools = selector.select("What is the current ratio?", tools)
 
-    assert selected_tool.name == "analyze_current_ratio"
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_current_ratio"
 
 
 def test_net_asset_change_question_selects_analyze_net_asset_change_tool():
@@ -66,9 +74,10 @@ def test_net_asset_change_question_selects_analyze_net_asset_change_tool():
     selector = create_selector()
     tools = create_tools()
 
-    selected_tool = selector.select("What is the net asset change?", tools)
+    selected_tools = selector.select("What is the net asset change?", tools)
 
-    assert selected_tool.name == "analyze_net_asset_change"
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_net_asset_change"
 
 
 def test_percentage_change_question_selects_analyze_percentage_change_tool():
@@ -76,9 +85,10 @@ def test_percentage_change_question_selects_analyze_percentage_change_tool():
     selector = create_selector()
     tools = create_tools()
 
-    selected_tool = selector.select("What is the percentage change?", tools)
+    selected_tools = selector.select("What is the percentage change?", tools)
 
-    assert selected_tool.name == "analyze_percentage_change"
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_percentage_change"
 
 
 def test_extraordinary_loss_question_selects_analyze_extraordinary_loss_tool():
@@ -86,9 +96,10 @@ def test_extraordinary_loss_question_selects_analyze_extraordinary_loss_tool():
     selector = create_selector()
     tools = create_tools()
 
-    selected_tool = selector.select("What is the extraordinary loss?", tools)
+    selected_tools = selector.select("What is the extraordinary loss?", tools)
 
-    assert selected_tool.name == "analyze_extraordinary_loss"
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_extraordinary_loss"
 
 
 def test_unsupported_question_preserves_existing_failure_behavior():
@@ -114,3 +125,87 @@ def test_mapped_metric_without_registered_tool_raises_clear_value_error():
         match="No tool registered for financial metric: current_ratio",
     ):
         selector.select("What is the current ratio?", tools)
+
+
+def test_multi_intent_question_selects_current_ratio_and_net_asset_change_tools():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select(
+        "What is the current ratio and how did net assets change?",
+        tools,
+    )
+
+    assert [tool.name for tool in selected_tools] == [
+        "analyze_current_ratio",
+        "analyze_net_asset_change",
+    ]
+
+
+def test_multi_intent_question_selects_net_asset_change_and_percentage_change_tools():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select(
+        "How did net assets change and what is the percentage change?",
+        tools,
+    )
+
+    assert [tool.name for tool in selected_tools] == [
+        "analyze_net_asset_change",
+        "analyze_percentage_change",
+    ]
+
+
+def test_multi_intent_question_selects_three_tools_in_question_order():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select(
+        (
+            "What is the current ratio, percentage change, "
+            "and extraordinary loss?"
+        ),
+        tools,
+    )
+
+    assert [tool.name for tool in selected_tools] == [
+        "analyze_current_ratio",
+        "analyze_percentage_change",
+        "analyze_extraordinary_loss",
+    ]
+
+
+def test_duplicate_intent_returns_single_tool():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select(
+        "What is the current ratio and current ratio?",
+        tools,
+    )
+
+    assert [tool.name for tool in selected_tools] == ["analyze_current_ratio"]
+
+
+def test_multi_intent_selection_preserves_deterministic_ordering():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    question = (
+        "What is the extraordinary loss and what is the current ratio?"
+    )
+
+    first_selection = selector.select(question, tools)
+    second_selection = selector.select(question, tools)
+
+    assert [tool.name for tool in first_selection] == [
+        "analyze_extraordinary_loss",
+        "analyze_current_ratio",
+    ]
+    assert first_selection == second_selection

@@ -4,7 +4,6 @@ from app.application.agent.financial_reasoning_prompt_builder import (
     FinancialReasoningPromptBuilder,
 )
 from app.domain.entities.financial_question import FinancialQuestion
-from app.domain.entities.financial_metric import FinancialMetric
 from app.domain.entities.financial_reasoning_context import (
     FinancialReasoningContext,
 )
@@ -35,18 +34,32 @@ class FinancialAgent:
         financial_question = FinancialQuestion(question)
         normalized_question = financial_question.normalized()
 
-        tool = self.tool_selector.select(normalized_question, self.tools)
+        selected_tools = self.tool_selector.select(
+            normalized_question,
+            self.tools,
+        )
 
         financial_data = self.financial_data_repository.get_financial_data()
 
-        tool_result = tool.execute(financial_data)
+        tool_results = []
+        executed_tool_names = set()
+
+        for tool in selected_tools:
+            if tool.name in executed_tool_names:
+                continue
+
+            executed_tool_names.add(tool.name)
+            tool_results.append(tool.execute(financial_data))
 
         reasoning_context = FinancialReasoningContext(
             question=normalized_question,
-            metric=FinancialMetric(tool_result.analysis_result.metric),
             financial_data=financial_data,
-            analysis_result=tool_result.analysis_result,
-            formatted_result=tool_result.formatted_result,
+            analysis_results=[
+                result.analysis_result for result in tool_results
+            ],
+            formatted_results=[
+                result.formatted_result for result in tool_results
+            ],
         )
 
         prompt = self.prompt_builder.build(reasoning_context)

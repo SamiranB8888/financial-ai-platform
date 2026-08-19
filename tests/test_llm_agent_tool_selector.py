@@ -71,9 +71,11 @@ def test_llm_selects_current_ratio_tool():
     selector = LLMAgentToolSelector(llm_client=llm_client)
     tools = create_tools()
 
-    selected_tool = selector.select("What is the current ratio?", tools)
+    selected_tools = selector.select("What is the current ratio?", tools)
 
-    assert selected_tool.name == "analyze_current_ratio"
+    assert isinstance(selected_tools, list)
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_current_ratio"
 
 
 def test_llm_selects_net_asset_change_tool():
@@ -82,9 +84,10 @@ def test_llm_selects_net_asset_change_tool():
     selector = LLMAgentToolSelector(llm_client=llm_client)
     tools = create_tools()
 
-    selected_tool = selector.select("What is the net asset change?", tools)
+    selected_tools = selector.select("What is the net asset change?", tools)
 
-    assert selected_tool.name == "analyze_net_asset_change"
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_net_asset_change"
 
 
 def test_llm_selects_percentage_change_tool():
@@ -93,9 +96,10 @@ def test_llm_selects_percentage_change_tool():
     selector = LLMAgentToolSelector(llm_client=llm_client)
     tools = create_tools()
 
-    selected_tool = selector.select("What is the percentage change?", tools)
+    selected_tools = selector.select("What is the percentage change?", tools)
 
-    assert selected_tool.name == "analyze_percentage_change"
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_percentage_change"
 
 
 def test_llm_selects_extraordinary_loss_tool():
@@ -104,9 +108,10 @@ def test_llm_selects_extraordinary_loss_tool():
     selector = LLMAgentToolSelector(llm_client=llm_client)
     tools = create_tools()
 
-    selected_tool = selector.select("What is the extraordinary loss?", tools)
+    selected_tools = selector.select("What is the extraordinary loss?", tools)
 
-    assert selected_tool.name == "analyze_extraordinary_loss"
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_extraordinary_loss"
 
 
 def test_invalid_tool_name_raises_value_error():

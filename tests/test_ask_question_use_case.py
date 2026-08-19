@@ -17,16 +17,17 @@ from app.domain.services.financial_analyzer import FinancialAnalyzer
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
 )
-from app.domain.services.question_metric_mapper import QuestionMetricMapper
 
 
 class FakeLLMClient:
 
     def __init__(self):
         self.last_prompt = None
+        self.generate_call_count = 0
 
     def generate(self, prompt: str) -> str:
         self.last_prompt = prompt
+        self.generate_call_count += 1
         return f"LLM response for: {prompt}"
 
 
@@ -57,9 +58,7 @@ def create_use_case(llm_client, repository):
         AnalyzeExtraordinaryLossTool(analyzer, formatter),
     ]
 
-    tool_selector = KeywordAgentToolSelector(
-        metric_mapper=QuestionMetricMapper(),
-    )
+    tool_selector = KeywordAgentToolSelector()
 
     financial_agent = FinancialAgent(
         llm_client=llm_client,
@@ -123,4 +122,46 @@ def test_ask_question_passes_calculated_result_to_llm():
     assert "Use only the financial data and calculation results provided above." in llm_client.last_prompt
     assert "Do not invent or estimate any numbers." in llm_client.last_prompt
 
-    
+
+def test_ask_question_multi_intent_produces_grounded_multi_tool_prompt():
+
+    class FakeLLMClientWithPrompt:
+
+        def __init__(self):
+            self.last_prompt = None
+            self.generate_call_count = 0
+
+        def generate(self, prompt: str) -> str:
+            self.last_prompt = prompt
+            self.generate_call_count += 1
+            return "Multi-metric grounded answer."
+
+    llm_client = FakeLLMClientWithPrompt()
+    repository = FakeFinancialDataRepository()
+
+    use_case = create_use_case(
+        llm_client,
+        repository,
+    )
+
+    result = use_case.execute(
+        "What is the current ratio and how did net assets change?"
+    )
+
+    prompt = llm_client.last_prompt
+
+    assert result == "Multi-metric grounded answer."
+    assert llm_client.generate_call_count == 1
+    assert (
+        "User question: what is the current ratio and how did net assets change?"
+        in prompt
+    )
+    assert "Analysis 1:\nMetric: current_ratio" in prompt
+    assert "Analysis 2:\nMetric: net_asset_change" in prompt
+    assert "Current ratio: 33.26" in prompt
+    assert "Net asset change: 170984.00" in prompt
+    assert "- value: 33.2627" in prompt
+    assert "- value: 170984" in prompt
+    assert "- extraordinary_loss:" not in prompt
+    assert "Do not perform new financial calculations." in prompt
+    assert "Address all aspects of the user's question." in prompt

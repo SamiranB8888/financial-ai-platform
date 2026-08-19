@@ -60,10 +60,9 @@ def create_context(metric: FinancialMetric) -> FinancialReasoningContext:
 
     return FinancialReasoningContext(
         question="what is the current ratio?",
-        metric=metric,
         financial_data=financial_data,
-        analysis_result=analysis_result,
-        formatted_result=formatted_result,
+        analysis_results=[analysis_result],
+        formatted_results=[formatted_result],
     )
 
 
@@ -135,3 +134,114 @@ def test_prompt_includes_metric_specific_source_values_for_percentage_change():
     assert "- net_assets_beginning: 100000" in prompt
     assert "- net_assets_end: 270984" in prompt
     assert "- change_in_net_assets:" not in prompt
+
+
+def create_multi_tool_context() -> FinancialReasoningContext:
+
+    return FinancialReasoningContext(
+        question="what is the current ratio and net asset change?",
+        financial_data=create_financial_data(),
+        analysis_results=[
+            FinancialAnalysisResult(
+                metric="current_ratio",
+                value=33.2627,
+                unit="ratio",
+            ),
+            FinancialAnalysisResult(
+                metric="net_asset_change",
+                value=170984,
+                unit="currency",
+            ),
+        ],
+        formatted_results=[
+            "Current ratio: 33.26",
+            "Net asset change: 170984.00",
+        ],
+    )
+
+
+def test_multi_tool_prompt_includes_all_results_and_relevant_source_fields():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_multi_tool_context()
+
+    prompt = builder.build(context)
+
+    assert "User question: what is the current ratio and net asset change?" in prompt
+    assert "Analysis 1:\nMetric: current_ratio" in prompt
+    assert "Analysis 2:\nMetric: net_asset_change" in prompt
+    assert prompt.index("Analysis 1:") < prompt.index("Analysis 2:")
+    assert "- current_assets: 85718" in prompt
+    assert "- current_liabilities: 2577" in prompt
+    assert "- net_assets_beginning: 100000" in prompt
+    assert "- net_assets_end: 270984" in prompt
+    assert "- change_in_net_assets: 170984" in prompt
+    assert "Deterministic calculation result:\nCurrent ratio: 33.26" in prompt
+    assert "Deterministic calculation result:\nNet asset change: 170984.00" in prompt
+    assert "- metric: current_ratio" in prompt
+    assert "- metric: net_asset_change" in prompt
+    assert "- extraordinary_loss:" not in prompt
+    assert "Use only the financial data and calculation results provided above." in prompt
+    assert "Do not invent or estimate any numbers." in prompt
+    assert "Do not perform new financial calculations." in prompt
+    assert "Explain each financial result clearly." in prompt
+    assert "Address all aspects of the user's question." in prompt
+
+
+def test_multi_tool_prompt_is_deterministic_for_same_context():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_multi_tool_context()
+
+    first_prompt = builder.build(context)
+    second_prompt = builder.build(context)
+
+    assert first_prompt == second_prompt
+
+
+def test_multi_tool_prompt_preserves_three_analysis_order():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = FinancialReasoningContext(
+        question=(
+            "what is the current ratio, percentage change, "
+            "and extraordinary loss?"
+        ),
+        financial_data=create_financial_data(),
+        analysis_results=[
+            FinancialAnalysisResult(
+                metric="current_ratio",
+                value=33.2627,
+                unit="ratio",
+            ),
+            FinancialAnalysisResult(
+                metric="percentage_change",
+                value=170.98,
+                unit="percent",
+            ),
+            FinancialAnalysisResult(
+                metric="extraordinary_loss",
+                value=-3126,
+                unit="currency",
+            ),
+        ],
+        formatted_results=[
+            "Current ratio: 33.26",
+            "Percentage change: 170.98%",
+            "Extraordinary loss: -3126.00",
+        ],
+    )
+
+    prompt = builder.build(context)
+
+    assert prompt.index("Analysis 1:\nMetric: current_ratio") < prompt.index(
+        "Analysis 2:\nMetric: percentage_change"
+    )
+    assert prompt.index("Analysis 2:\nMetric: percentage_change") < prompt.index(
+        "Analysis 3:\nMetric: extraordinary_loss"
+    )
+    assert "- current_assets: 85718" in prompt
+    assert "- net_assets_beginning: 100000" in prompt
+    assert "- extraordinary_loss: -3126" in prompt
+    assert "- change_in_net_assets:" not in prompt
+    assert "- current_liabilities: 2577" in prompt

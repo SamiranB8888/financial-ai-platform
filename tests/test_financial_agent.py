@@ -1,4 +1,5 @@
 from app.application.agent.agent_tool import AgentTool, AgentToolResult
+from app.application.agent.agent_tool_selector import AgentToolSelector
 from app.application.agent.financial_agent import FinancialAgent
 from app.application.agent.financial_reasoning_prompt_builder import (
     FinancialReasoningPromptBuilder,
@@ -11,7 +12,6 @@ from app.domain.services.financial_analyzer import FinancialAnalyzer
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
 )
-from app.domain.services.question_metric_mapper import QuestionMetricMapper
 from app.application.agent.keyword_agent_tool_selector import (
     KeywordAgentToolSelector,
 )
@@ -30,9 +30,11 @@ class FakeLLMClient:
 
     def __init__(self):
         self.last_prompt = None
+        self.generate_call_count = 0
 
     def generate(self, prompt: str) -> str:
         self.last_prompt = prompt
+        self.generate_call_count += 1
         return f"LLM response for: {prompt}"
 
 
@@ -74,6 +76,7 @@ class RecordingAgentTool(AgentTool):
         self._analysis_result = analysis_result
         self._formatted_result = formatted_result
         self.execute_called = False
+        self.execute_call_count = 0
         self.last_financial_data = None
 
     @property
@@ -86,11 +89,21 @@ class RecordingAgentTool(AgentTool):
 
     def execute(self, financial_data: FinancialData) -> AgentToolResult:
         self.execute_called = True
+        self.execute_call_count += 1
         self.last_financial_data = financial_data
         return AgentToolResult(
             analysis_result=self._analysis_result,
             formatted_result=self._formatted_result,
         )
+
+
+class FixedAgentToolSelector(AgentToolSelector):
+
+    def __init__(self, tool_names: list[str]):
+        self.tool_names = tool_names
+
+    def select(self, question: str, tools: dict[str, AgentTool]):
+        return [tools[name] for name in self.tool_names]
 
 
 def create_recording_tools():
@@ -183,9 +196,7 @@ def create_financial_agent(
         prompt_builder = FinancialReasoningPromptBuilder()
 
     if tool_selector is None:
-        tool_selector = KeywordAgentToolSelector(
-            metric_mapper=QuestionMetricMapper(),
-        )
+        tool_selector = KeywordAgentToolSelector()
 
     return FinancialAgent(
         llm_client=llm_client,
@@ -352,3 +363,152 @@ def test_financial_agent_with_llm_selector_uses_deterministic_analyzer():
     assert repository.get_call_count == 1
     assert "Current ratio: 33.26" in answer_llm.last_prompt
     assert "Do not invent or estimate any numbers." in answer_llm.last_prompt
+
+
+def test_multiple_selected_tools_are_all_executed_in_selector_order():
+
+    tools = create_recording_tools()
+    repository = CountingFinancialDataRepository(create_financial_data())
+    prompt_builder = CapturingPromptBuilder()
+    llm_client = FakeLLMClient()
+
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+        tools=tools,
+        prompt_builder=prompt_builder,
+        tool_selector=FixedAgentToolSelector(
+            [
+                "analyze_net_asset_change",
+                "analyze_current_ratio",
+            ]
+        ),
+    )
+
+    agent.run("What is the current ratio and net asset change?")
+
+    assert tools[1].execute_called is True
+    assert tools[0].execute_called is True
+    assert tools[2].execute_called is False
+    assert tools[3].execute_called is False
+    assert repository.get_call_count == 1
+    assert tools[0].last_financial_data is repository.financial_data
+    assert tools[1].last_financial_data is repository.financial_data
+    assert prompt_builder.last_context.financial_data is repository.financial_data
+    assert [
+        result.metric for result in prompt_builder.last_context.analysis_results
+    ] == ["net_asset_change", "current_ratio"]
+    assert prompt_builder.last_context.formatted_results == [
+        "Net asset change: 170984.00",
+        "Current ratio: 33.26",
+    ]
+    assert llm_client.generate_call_count == 1
+    assert "Analysis 1:\nMetric: net_asset_change" in llm_client.last_prompt
+    assert "Analysis 2:\nMetric: current_ratio" in llm_client.last_prompt
+    assert llm_client.last_prompt.index("Analysis 1:") < llm_client.last_prompt.index("Analysis 2:")
+
+
+def test_duplicate_selected_tools_are_executed_once():
+
+    tools = create_recording_tools()
+    repository = CountingFinancialDataRepository(create_financial_data())
+    prompt_builder = CapturingPromptBuilder()
+
+    agent = create_financial_agent(
+        FakeLLMClient(),
+        repository,
+        tools=tools,
+        prompt_builder=prompt_builder,
+        tool_selector=FixedAgentToolSelector(
+            [
+                "analyze_current_ratio",
+                "analyze_current_ratio",
+            ]
+        ),
+    )
+
+    agent.run("What is the current ratio?")
+
+    assert tools[0].execute_called is True
+    assert tools[0].execute_call_count == 1
+    assert repository.get_call_count == 1
+    assert len(prompt_builder.last_context.analysis_results) == 1
+    assert prompt_builder.last_context.analysis_results[0].metric == (
+        "current_ratio"
+    )
+
+
+def test_multi_tool_prompt_contains_all_results_and_relevant_source_fields():
+
+    tools = create_recording_tools()
+    llm_client = FakeLLMClient()
+
+    agent = create_financial_agent(
+        llm_client,
+        CountingFinancialDataRepository(create_financial_data()),
+        tools=tools,
+        tool_selector=FixedAgentToolSelector(
+            [
+                "analyze_current_ratio",
+                "analyze_net_asset_change",
+            ]
+        ),
+    )
+
+    agent.run("What is the current ratio and net asset change?")
+
+    prompt = llm_client.last_prompt
+
+    assert "Analysis 1:\nMetric: current_ratio" in prompt
+    assert "Analysis 2:\nMetric: net_asset_change" in prompt
+    assert prompt.index("Analysis 1:") < prompt.index("Analysis 2:")
+    assert "- current_assets: 85718" in prompt
+    assert "- current_liabilities: 2577" in prompt
+    assert "- net_assets_beginning: 100000" in prompt
+    assert "- net_assets_end: 270984" in prompt
+    assert "- change_in_net_assets: 170984" in prompt
+    assert "Current ratio: 33.26" in prompt
+    assert "Net asset change: 170984.00" in prompt
+    assert "- extraordinary_loss:" not in prompt
+    assert "Use only the financial data and calculation results provided above." in prompt
+
+
+def test_keyword_selector_executes_multiple_tools_for_multi_intent_question():
+
+    tools = create_recording_tools()
+    repository = CountingFinancialDataRepository(create_financial_data())
+    prompt_builder = CapturingPromptBuilder()
+    llm_client = FakeLLMClient()
+
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+        tools=tools,
+        prompt_builder=prompt_builder,
+    )
+
+    agent.run(
+        "What is the current ratio and how did net assets change?"
+    )
+
+    assert tools[0].execute_called is True
+    assert tools[1].execute_called is True
+    assert tools[2].execute_called is False
+    assert tools[3].execute_called is False
+    assert repository.get_call_count == 1
+    assert tools[0].last_financial_data is repository.financial_data
+    assert tools[1].last_financial_data is repository.financial_data
+    assert prompt_builder.last_context.financial_data is repository.financial_data
+    assert [
+        result.metric for result in prompt_builder.last_context.analysis_results
+    ] == ["current_ratio", "net_asset_change"]
+    assert prompt_builder.last_context.formatted_results == [
+        "Current ratio: 33.26",
+        "Net asset change: 170984.00",
+    ]
+    assert "Analysis 1:\nMetric: current_ratio" in llm_client.last_prompt
+    assert "Analysis 2:\nMetric: net_asset_change" in llm_client.last_prompt
+    assert llm_client.last_prompt.index("Analysis 1:") < llm_client.last_prompt.index("Analysis 2:")
+    assert llm_client.generate_call_count == 1
+    assert "Current ratio: 33.26" in llm_client.last_prompt
+    assert "Net asset change: 170984.00" in llm_client.last_prompt

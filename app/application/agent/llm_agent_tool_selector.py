@@ -8,7 +8,11 @@ class LLMAgentToolSelector(AgentToolSelector):
     def __init__(self, llm_client: LLMClient):
         self.llm_client = llm_client
 
-    def select(self, question: str, tools: dict[str, AgentTool]) -> AgentTool:
+    def select(
+        self,
+        question: str,
+        tools: dict[str, AgentTool],
+    ) -> list[AgentTool]:
 
         prompt = self._build_prompt(question, tools)
         response = self.llm_client.generate(prompt)
@@ -22,7 +26,7 @@ class LLMAgentToolSelector(AgentToolSelector):
                 f"LLM selected unknown tool: {selected_tool_name}"
             )
 
-        return tools[selected_tool_name]
+        return [tools[selected_tool_name]]
 
     def _build_prompt(
         self,

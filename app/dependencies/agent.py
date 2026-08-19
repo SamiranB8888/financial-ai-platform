@@ -16,7 +16,6 @@ from app.domain.services.financial_analyzer import FinancialAnalyzer
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
 )
-from app.domain.services.question_metric_mapper import QuestionMetricMapper
 from app.infrastructure.llm.fake_llm_client import FakeLLMClient
 from app.infrastructure.repositories.financial_data_repository import (
     InMemoryFinancialDataRepository,
@@ -33,8 +32,6 @@ def get_ask_question_use_case() -> AskQuestionUseCase:
     analyzer = FinancialAnalyzer()
 
     formatter = FinancialResultFormatter()
-
-    metric_mapper = QuestionMetricMapper()
 
     prompt_builder = FinancialReasoningPromptBuilder()
 
@@ -57,9 +54,7 @@ def get_ask_question_use_case() -> AskQuestionUseCase:
         ),
     ]
 
-    tool_selector = KeywordAgentToolSelector(
-        metric_mapper=metric_mapper,
-    )
+    tool_selector = KeywordAgentToolSelector()
 
     financial_agent = FinancialAgent(
         llm_client=llm_client,
