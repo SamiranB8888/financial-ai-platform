@@ -1,6 +1,16 @@
 from app.application.agent.ask_question import AskQuestionUseCase
+from app.application.agent.financial_agent import FinancialAgent
+from app.application.agent.financial_agent_tools import (
+    AnalyzeCurrentRatioTool,
+    AnalyzeExtraordinaryLossTool,
+    AnalyzeNetAssetChangeTool,
+    AnalyzePercentageChangeTool,
+)
 from app.application.agent.financial_reasoning_prompt_builder import (
     FinancialReasoningPromptBuilder,
+)
+from app.application.agent.keyword_agent_tool_selector import (
+    KeywordAgentToolSelector,
 )
 from app.domain.entities.financial_data import FinancialData
 from app.domain.services.financial_analyzer import FinancialAnalyzer
@@ -32,17 +42,34 @@ class FakeFinancialDataRepository:
             extraordinary_loss=0,
         )
 
+    def save_financial_data(self, data: FinancialData) -> None:
+        pass
+
 
 def create_use_case(llm_client, repository):
 
-    return AskQuestionUseCase(
+    analyzer = FinancialAnalyzer()
+    formatter = FinancialResultFormatter()
+    tools = [
+        AnalyzeCurrentRatioTool(analyzer, formatter),
+        AnalyzeNetAssetChangeTool(analyzer, formatter),
+        AnalyzePercentageChangeTool(analyzer, formatter),
+        AnalyzeExtraordinaryLossTool(analyzer, formatter),
+    ]
+
+    tool_selector = KeywordAgentToolSelector(
+        metric_mapper=QuestionMetricMapper(),
+    )
+
+    financial_agent = FinancialAgent(
         llm_client=llm_client,
         financial_data_repository=repository,
-        analyzer=FinancialAnalyzer(),
-        formatter=FinancialResultFormatter(),
-        metric_mapper=QuestionMetricMapper(),
+        tools=tools,
         prompt_builder=FinancialReasoningPromptBuilder(),
+        tool_selector=tool_selector,
     )
+
+    return AskQuestionUseCase(financial_agent=financial_agent)
 
 
 def test_ask_question_uses_llm_response():

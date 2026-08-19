@@ -1,0 +1,354 @@
+from app.application.agent.agent_tool import AgentTool, AgentToolResult
+from app.application.agent.financial_agent import FinancialAgent
+from app.application.agent.financial_reasoning_prompt_builder import (
+    FinancialReasoningPromptBuilder,
+)
+from app.domain.entities.financial_analysis_result import (
+    FinancialAnalysisResult,
+)
+from app.domain.entities.financial_data import FinancialData
+from app.domain.services.financial_analyzer import FinancialAnalyzer
+from app.domain.services.financial_result_formatter import (
+    FinancialResultFormatter,
+)
+from app.domain.services.question_metric_mapper import QuestionMetricMapper
+from app.application.agent.keyword_agent_tool_selector import (
+    KeywordAgentToolSelector,
+)
+from app.application.agent.llm_agent_tool_selector import (
+    LLMAgentToolSelector,
+)
+from app.application.agent.financial_agent_tools import (
+    AnalyzeCurrentRatioTool,
+    AnalyzeExtraordinaryLossTool,
+    AnalyzeNetAssetChangeTool,
+    AnalyzePercentageChangeTool,
+)
+
+
+class FakeLLMClient:
+
+    def __init__(self):
+        self.last_prompt = None
+
+    def generate(self, prompt: str) -> str:
+        self.last_prompt = prompt
+        return f"LLM response for: {prompt}"
+
+
+class CountingFinancialDataRepository:
+
+    def __init__(self, financial_data: FinancialData):
+        self.financial_data = financial_data
+        self.get_call_count = 0
+
+    def get_financial_data(self):
+        self.get_call_count += 1
+        return self.financial_data
+
+    def save_financial_data(self, data: FinancialData) -> None:
+        self.financial_data = data
+
+
+class CapturingPromptBuilder(FinancialReasoningPromptBuilder):
+
+    def __init__(self):
+        self.last_context = None
+
+    def build(self, context):
+        self.last_context = context
+        return super().build(context)
+
+
+class RecordingAgentTool(AgentTool):
+
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        analysis_result: FinancialAnalysisResult,
+        formatted_result: str,
+    ):
+        self._name = name
+        self._description = description
+        self._analysis_result = analysis_result
+        self._formatted_result = formatted_result
+        self.execute_called = False
+        self.last_financial_data = None
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def description(self) -> str:
+        return self._description
+
+    def execute(self, financial_data: FinancialData) -> AgentToolResult:
+        self.execute_called = True
+        self.last_financial_data = financial_data
+        return AgentToolResult(
+            analysis_result=self._analysis_result,
+            formatted_result=self._formatted_result,
+        )
+
+
+def create_recording_tools():
+
+    return [
+        RecordingAgentTool(
+            name="analyze_current_ratio",
+            description="Analyze current ratio.",
+            analysis_result=FinancialAnalysisResult(
+                metric="current_ratio",
+                value=33.2627,
+                unit="ratio",
+            ),
+            formatted_result="Current ratio: 33.26",
+        ),
+        RecordingAgentTool(
+            name="analyze_net_asset_change",
+            description="Analyze net asset change.",
+            analysis_result=FinancialAnalysisResult(
+                metric="net_asset_change",
+                value=170984,
+                unit="currency",
+            ),
+            formatted_result="Net asset change: 170984.00",
+        ),
+        RecordingAgentTool(
+            name="analyze_percentage_change",
+            description="Analyze percentage change.",
+            analysis_result=FinancialAnalysisResult(
+                metric="percentage_change",
+                value=170.98,
+                unit="percent",
+            ),
+            formatted_result="Percentage change: 170.98%",
+        ),
+        RecordingAgentTool(
+            name="analyze_extraordinary_loss",
+            description="Analyze extraordinary loss.",
+            analysis_result=FinancialAnalysisResult(
+                metric="extraordinary_loss",
+                value=0,
+                unit="currency",
+            ),
+            formatted_result="Extraordinary loss: 0.00",
+        ),
+    ]
+
+
+def create_financial_data() -> FinancialData:
+    return FinancialData(
+        current_assets=85718,
+        current_liabilities=2577,
+        net_assets_beginning=100000,
+        net_assets_end=270984,
+        change_in_net_assets=170984,
+        extraordinary_loss=0,
+    )
+
+
+class ScriptedLLMClient:
+
+    def __init__(self, response: str):
+        self.response = response
+        self.last_prompt = None
+
+    def generate(self, prompt: str) -> str:
+        self.last_prompt = prompt
+        return self.response
+
+
+def create_financial_agent(
+    llm_client,
+    repository,
+    tools=None,
+    prompt_builder=None,
+    tool_selector=None,
+):
+
+    if tools is None:
+        analyzer = FinancialAnalyzer()
+        formatter = FinancialResultFormatter()
+        tools = [
+            AnalyzeCurrentRatioTool(analyzer, formatter),
+            AnalyzeNetAssetChangeTool(analyzer, formatter),
+            AnalyzePercentageChangeTool(analyzer, formatter),
+            AnalyzeExtraordinaryLossTool(analyzer, formatter),
+        ]
+
+    if prompt_builder is None:
+        prompt_builder = FinancialReasoningPromptBuilder()
+
+    if tool_selector is None:
+        tool_selector = KeywordAgentToolSelector(
+            metric_mapper=QuestionMetricMapper(),
+        )
+
+    return FinancialAgent(
+        llm_client=llm_client,
+        financial_data_repository=repository,
+        tools=tools,
+        prompt_builder=prompt_builder,
+        tool_selector=tool_selector,
+    )
+
+
+def test_selected_tool_is_executed():
+
+    tools = create_recording_tools()
+    llm_client = FakeLLMClient()
+    agent = create_financial_agent(
+        llm_client,
+        CountingFinancialDataRepository(create_financial_data()),
+        tools=tools,
+    )
+
+    agent.run("What is the current ratio?")
+
+    assert tools[0].execute_called is True
+    assert tools[1].execute_called is False
+    assert tools[2].execute_called is False
+    assert tools[3].execute_called is False
+
+
+def test_financial_agent_retrieves_repository_data_once():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    tools = create_recording_tools()
+    agent = create_financial_agent(
+        FakeLLMClient(),
+        repository,
+        tools=tools,
+    )
+
+    agent.run("What is the current ratio?")
+
+    assert repository.get_call_count == 1
+
+
+def test_same_financial_data_used_for_tool_and_reasoning_context():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    tools = create_recording_tools()
+    prompt_builder = CapturingPromptBuilder()
+    agent = create_financial_agent(
+        FakeLLMClient(),
+        repository,
+        tools=tools,
+        prompt_builder=prompt_builder,
+    )
+
+    agent.run("What is the current ratio?")
+
+    assert tools[0].last_financial_data is repository.financial_data
+    assert prompt_builder.last_context.financial_data is repository.financial_data
+
+
+def test_grounded_prompt_is_produced():
+
+    tools = create_recording_tools()
+    llm_client = FakeLLMClient()
+    agent = create_financial_agent(
+        llm_client,
+        CountingFinancialDataRepository(create_financial_data()),
+        tools=tools,
+    )
+
+    agent.run("What is the current ratio?")
+
+    assert "User question: what is the current ratio?" in llm_client.last_prompt
+    assert "Identified financial metric: current_ratio" in llm_client.last_prompt
+    assert "- current_assets: 85718" in llm_client.last_prompt
+    assert "- current_liabilities: 2577" in llm_client.last_prompt
+    assert "Current ratio: 33.26" in llm_client.last_prompt
+    assert "Use only the financial data and calculation results provided above." in llm_client.last_prompt
+
+
+def test_llm_receives_grounded_prompt_and_returns_final_answer():
+
+    class FakeLLMClientWithPrompt:
+
+        def __init__(self):
+            self.last_prompt = None
+
+        def generate(self, prompt: str) -> str:
+            self.last_prompt = prompt
+            return "The current ratio is 33.26."
+
+    llm_client = FakeLLMClientWithPrompt()
+    agent = create_financial_agent(
+        llm_client,
+        CountingFinancialDataRepository(create_financial_data()),
+        tools=create_recording_tools(),
+    )
+
+    answer = agent.run("What is the current ratio?")
+
+    assert answer == "The current ratio is 33.26."
+    assert "Do not invent or estimate any numbers." in llm_client.last_prompt
+
+
+def test_financial_agent_runs_with_llm_agent_tool_selector():
+
+    tools = create_recording_tools()
+    repository = CountingFinancialDataRepository(create_financial_data())
+    prompt_builder = CapturingPromptBuilder()
+    selector_llm = ScriptedLLMClient("analyze_current_ratio")
+    answer_llm = FakeLLMClient()
+
+    agent = create_financial_agent(
+        answer_llm,
+        repository,
+        tools=tools,
+        prompt_builder=prompt_builder,
+        tool_selector=LLMAgentToolSelector(llm_client=selector_llm),
+    )
+
+    answer = agent.run("What is the current ratio?")
+
+    assert tools[0].execute_called is True
+    assert tools[1].execute_called is False
+    assert tools[2].execute_called is False
+    assert tools[3].execute_called is False
+    assert repository.get_call_count == 1
+    assert tools[0].last_financial_data is repository.financial_data
+    assert prompt_builder.last_context.financial_data is repository.financial_data
+    assert "User question: what is the current ratio?" in answer_llm.last_prompt
+    assert "Identified financial metric: current_ratio" in answer_llm.last_prompt
+    assert "Current ratio: 33.26" in answer_llm.last_prompt
+    assert "Use only the financial data and calculation results provided above." in answer_llm.last_prompt
+    assert "LLM response for:" in answer
+    assert "what is the current ratio?" in selector_llm.last_prompt
+    assert "analyze_current_ratio" in selector_llm.last_prompt
+
+
+def test_financial_agent_with_llm_selector_uses_deterministic_analyzer():
+
+    class FakeLLMClientWithPrompt:
+
+        def __init__(self):
+            self.last_prompt = None
+
+        def generate(self, prompt: str) -> str:
+            self.last_prompt = prompt
+            return "The current ratio is 33.26."
+
+    answer_llm = FakeLLMClientWithPrompt()
+    selector_llm = ScriptedLLMClient("analyze_current_ratio")
+    repository = CountingFinancialDataRepository(create_financial_data())
+
+    agent = create_financial_agent(
+        answer_llm,
+        repository,
+        tool_selector=LLMAgentToolSelector(llm_client=selector_llm),
+    )
+
+    answer = agent.run("What is the current ratio?")
+
+    assert answer == "The current ratio is 33.26."
+    assert repository.get_call_count == 1
+    assert "Current ratio: 33.26" in answer_llm.last_prompt
+    assert "Do not invent or estimate any numbers." in answer_llm.last_prompt

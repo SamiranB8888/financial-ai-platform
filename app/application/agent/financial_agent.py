@@ -1,0 +1,54 @@
+from app.application.agent.agent_tool import AgentTool
+from app.application.agent.agent_tool_selector import AgentToolSelector
+from app.application.agent.financial_reasoning_prompt_builder import (
+    FinancialReasoningPromptBuilder,
+)
+from app.domain.entities.financial_question import FinancialQuestion
+from app.domain.entities.financial_metric import FinancialMetric
+from app.domain.entities.financial_reasoning_context import (
+    FinancialReasoningContext,
+)
+from app.domain.repositories.financial_data_repository import (
+    FinancialDataRepository,
+)
+from app.infrastructure.llm.llm_client import LLMClient
+
+
+class FinancialAgent:
+
+    def __init__(
+        self,
+        llm_client: LLMClient,
+        financial_data_repository: FinancialDataRepository,
+        tools: list[AgentTool],
+        prompt_builder: FinancialReasoningPromptBuilder,
+        tool_selector: AgentToolSelector,
+    ):
+        self.llm_client = llm_client
+        self.financial_data_repository = financial_data_repository
+        self.tools = {tool.name: tool for tool in tools}
+        self.prompt_builder = prompt_builder
+        self.tool_selector = tool_selector
+
+    def run(self, question: str) -> str:
+
+        financial_question = FinancialQuestion(question)
+        normalized_question = financial_question.normalized()
+
+        tool = self.tool_selector.select(normalized_question, self.tools)
+
+        financial_data = self.financial_data_repository.get_financial_data()
+
+        tool_result = tool.execute(financial_data)
+
+        reasoning_context = FinancialReasoningContext(
+            question=normalized_question,
+            metric=FinancialMetric(tool_result.analysis_result.metric),
+            financial_data=financial_data,
+            analysis_result=tool_result.analysis_result,
+            formatted_result=tool_result.formatted_result,
+        )
+
+        prompt = self.prompt_builder.build(reasoning_context)
+
+        return self.llm_client.generate(prompt)
