@@ -1,8 +1,12 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.dependencies.agent import financial_data_repository
 from app.dependencies.documents import get_ingest_document_use_case
-from app.infrastructure.parsers.text_document_parser import TextDocumentParser
+from app.infrastructure.parsers.composite_document_parser import (
+    CompositeDocumentParser,
+)
 from app.main import app
 from tests.document_test_data import (
     VALID_FINANCIAL_DOCUMENT,
@@ -12,12 +16,16 @@ from tests.document_test_data import (
 
 client = TestClient(app)
 
+VALID_PDF_BYTES = (
+    Path(__file__).parent / "fixtures" / "valid_financial_statement.pdf"
+).read_bytes()
 
-def test_get_ingest_document_use_case_uses_text_document_parser():
+
+def test_get_ingest_document_use_case_uses_composite_document_parser():
 
     use_case = get_ingest_document_use_case()
 
-    assert isinstance(use_case.parser, TextDocumentParser)
+    assert isinstance(use_case.parser, CompositeDocumentParser)
 
 
 def test_ingest_structured_text_through_use_case_saves_to_shared_repository():
@@ -58,6 +66,42 @@ def test_upload_then_ask_uses_ingested_financial_data():
     )
 
     assert upload_response.status_code == 200
+
+    ask_response = client.post(
+        "/api/v1/agent/ask",
+        json={
+            "question": "What is the current ratio?"
+        },
+    )
+
+    assert ask_response.status_code == 200
+
+    data = ask_response.json()
+
+    assert data["question"] == "What is the current ratio?"
+    assert "Current ratio: 4.00" in data["answer"]
+
+
+def test_upload_pdf_then_ask_uses_ingested_financial_data():
+
+    upload_response = client.post(
+        "/api/v1/documents/upload",
+        files={
+            "file": (
+                "statement.pdf",
+                VALID_PDF_BYTES,
+                "application/pdf",
+            )
+        },
+    )
+
+    assert upload_response.status_code == 200
+
+    upload_data = upload_response.json()
+    expected = expected_financial_data()
+
+    assert upload_data["current_assets"] == expected["current_assets"]
+    assert upload_data["current_liabilities"] == expected["current_liabilities"]
 
     ask_response = client.post(
         "/api/v1/agent/ask",
