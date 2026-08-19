@@ -41,6 +41,7 @@ def create_tools() -> dict[str, AgentTool]:
         "analyze_net_asset_change": StubAgentTool("analyze_net_asset_change"),
         "analyze_percentage_change": StubAgentTool("analyze_percentage_change"),
         "analyze_extraordinary_loss": StubAgentTool("analyze_extraordinary_loss"),
+        "analyze_financial_trend": StubAgentTool("analyze_financial_trend"),
     }
 
 
@@ -122,9 +123,81 @@ def test_mapped_metric_without_registered_tool_raises_clear_value_error():
 
     with pytest.raises(
         ValueError,
-        match="No tool registered for financial metric: current_ratio",
+        match="No tool registered for financial intent: current_ratio",
     ):
         selector.select("What is the current ratio?", tools)
+
+
+def test_trend_question_selects_analyze_financial_trend_tool():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select(
+        "What is the trend in net assets?",
+        tools,
+    )
+
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_financial_trend"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How have net assets changed?",
+        "Show the net asset trend.",
+        "How much have net assets grown?",
+        "What was the change in net assets over the period?",
+    ],
+)
+def test_trend_phrases_select_analyze_financial_trend_tool(question):
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select(question, tools)
+
+    assert [tool.name for tool in selected_tools] == ["analyze_financial_trend"]
+
+
+def test_net_asset_change_question_still_selects_net_asset_change_tool():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select("What is the net asset change?", tools)
+
+    assert [tool.name for tool in selected_tools] == ["analyze_net_asset_change"]
+
+
+def test_trend_and_current_ratio_select_multiple_tools_in_order():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select(
+        "What is the current ratio and what is the trend in net assets?",
+        tools,
+    )
+
+    assert [tool.name for tool in selected_tools] == [
+        "analyze_current_ratio",
+        "analyze_financial_trend",
+    ]
+
+
+def test_duplicate_trend_intent_returns_single_trend_tool():
+
+    selector = create_selector()
+    tools = create_tools()
+
+    selected_tools = selector.select(
+        "What is the trend in net assets and the net asset trend?",
+        tools,
+    )
+
+    assert [tool.name for tool in selected_tools] == ["analyze_financial_trend"]
 
 
 def test_multi_intent_question_selects_current_ratio_and_net_asset_change_tools():

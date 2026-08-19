@@ -1,24 +1,34 @@
 from app.application.agent.agent_tool import AgentTool
 from app.application.agent.agent_tool_selector import AgentToolSelector
-from app.domain.entities.financial_metric import FinancialMetric
 
 
 class KeywordAgentToolSelector(AgentToolSelector):
 
-    _INTENT_KEYWORDS = [
-        (FinancialMetric.CURRENT_RATIO, "current ratio"),
-        (FinancialMetric.NET_ASSET_CHANGE, "net asset change"),
-        (FinancialMetric.NET_ASSET_CHANGE, "net assets change"),
-        (FinancialMetric.PERCENTAGE_CHANGE, "percentage change"),
-        (FinancialMetric.EXTRAORDINARY_LOSS, "extraordinary loss"),
+    _INTENT_DEFINITIONS = [
+        ("analyze_current_ratio", "current ratio", "current_ratio"),
+        ("analyze_net_asset_change", "net asset change", "net_asset_change"),
+        ("analyze_net_asset_change", "net assets change", "net_asset_change"),
+        ("analyze_percentage_change", "percentage change", "percentage_change"),
+        ("analyze_extraordinary_loss", "extraordinary loss", "extraordinary_loss"),
+        ("analyze_financial_trend", "trend in net assets", "financial_trend"),
+        ("analyze_financial_trend", "net asset trend", "financial_trend"),
+        ("analyze_financial_trend", "net assets trend", "financial_trend"),
+        (
+            "analyze_financial_trend",
+            "how have net assets changed",
+            "financial_trend",
+        ),
+        (
+            "analyze_financial_trend",
+            "how much have net assets grown",
+            "financial_trend",
+        ),
+        (
+            "analyze_financial_trend",
+            "change in net assets over",
+            "financial_trend",
+        ),
     ]
-
-    _TOOL_NAME_BY_METRIC = {
-        FinancialMetric.CURRENT_RATIO: "analyze_current_ratio",
-        FinancialMetric.NET_ASSET_CHANGE: "analyze_net_asset_change",
-        FinancialMetric.PERCENTAGE_CHANGE: "analyze_percentage_change",
-        FinancialMetric.EXTRAORDINARY_LOSS: "analyze_extraordinary_loss",
-    }
 
     def select(
         self,
@@ -27,37 +37,36 @@ class KeywordAgentToolSelector(AgentToolSelector):
     ) -> list[AgentTool]:
 
         normalized_question = question.lower()
-        metrics = self._identify_metrics(normalized_question)
+        intents = self._identify_intents(normalized_question)
 
         selected_tools = []
-        seen_metrics = set()
+        seen_intents = set()
 
-        for metric in metrics:
-            if metric in seen_metrics:
+        for tool_name, intent_id in intents:
+            if intent_id in seen_intents:
                 continue
 
-            seen_metrics.add(metric)
-            tool_name = self._TOOL_NAME_BY_METRIC[metric]
+            seen_intents.add(intent_id)
 
             if tool_name not in tools:
                 raise ValueError(
-                    f"No tool registered for financial metric: {metric.value}"
+                    f"No tool registered for financial intent: {intent_id}"
                 )
 
             selected_tools.append(tools[tool_name])
 
         return selected_tools
 
-    def _identify_metrics(self, question: str) -> list[FinancialMetric]:
+    def _identify_intents(self, question: str) -> list[tuple[str, str]]:
 
         matches = []
 
-        for metric, keyword in self._INTENT_KEYWORDS:
-            index = question.find(keyword)
+        for tool_name, keyword, intent_id in self._INTENT_DEFINITIONS:
+            index = self._find_keyword(question, keyword)
             if index == -1:
                 continue
 
-            matches.append((index, metric))
+            matches.append((index, tool_name, intent_id))
 
         if not matches:
             raise ValueError(
@@ -66,14 +75,26 @@ class KeywordAgentToolSelector(AgentToolSelector):
 
         matches.sort(key=lambda match: match[0])
 
-        ordered_metrics = []
-        seen_metrics = set()
+        ordered_intents = []
+        seen_intents = set()
 
-        for _, metric in matches:
-            if metric in seen_metrics:
+        for _, tool_name, intent_id in matches:
+            if intent_id in seen_intents:
                 continue
 
-            seen_metrics.add(metric)
-            ordered_metrics.append(metric)
+            seen_intents.add(intent_id)
+            ordered_intents.append((tool_name, intent_id))
 
-        return ordered_metrics
+        return ordered_intents
+
+    def _find_keyword(self, question: str, keyword: str) -> int:
+
+        index = question.find(keyword)
+        if index == -1:
+            return -1
+
+        end_index = index + len(keyword)
+        if end_index < len(question) and question[end_index].isalpha():
+            return -1
+
+        return index

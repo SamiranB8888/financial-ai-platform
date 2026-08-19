@@ -6,6 +6,9 @@ from app.application.agent.financial_agent_tools import (
     AnalyzeNetAssetChangeTool,
     AnalyzePercentageChangeTool,
 )
+from app.application.agent.financial_trend_agent_tool import (
+    AnalyzeFinancialTrendTool,
+)
 from app.application.agent.financial_reasoning_prompt_builder import (
     FinancialReasoningPromptBuilder,
 )
@@ -16,6 +19,10 @@ from app.domain.entities.financial_data import FinancialData
 from app.domain.services.financial_analyzer import FinancialAnalyzer
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
+)
+from app.domain.services.financial_trend_analyzer import FinancialTrendAnalyzer
+from app.domain.services.financial_trend_result_formatter import (
+    FinancialTrendResultFormatter,
 )
 
 
@@ -51,11 +58,14 @@ def create_use_case(llm_client, repository):
 
     analyzer = FinancialAnalyzer()
     formatter = FinancialResultFormatter()
+    trend_analyzer = FinancialTrendAnalyzer()
+    trend_formatter = FinancialTrendResultFormatter()
     tools = [
         AnalyzeCurrentRatioTool(analyzer, formatter),
         AnalyzeNetAssetChangeTool(analyzer, formatter),
         AnalyzePercentageChangeTool(analyzer, formatter),
         AnalyzeExtraordinaryLossTool(analyzer, formatter),
+        AnalyzeFinancialTrendTool(trend_analyzer, trend_formatter),
     ]
 
     tool_selector = KeywordAgentToolSelector()

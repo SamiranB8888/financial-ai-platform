@@ -9,32 +9,31 @@ class FinancialReasoningPromptBuilder:
 
     def build(self, context: FinancialReasoningContext) -> str:
 
-        metrics = [
-            FinancialMetric(result.metric)
-            for result in context.analysis_results
+        metric_names = [
+            result.metric for result in context.analysis_results
         ]
 
-        if len(metrics) == 1:
-            return self._build_single_tool_prompt(context, metrics[0])
+        if len(metric_names) == 1:
+            return self._build_single_tool_prompt(context, metric_names[0])
 
-        return self._build_multi_tool_prompt(context, metrics)
+        return self._build_multi_tool_prompt(context, metric_names)
 
     def _build_single_tool_prompt(
         self,
         context: FinancialReasoningContext,
-        metric: FinancialMetric,
+        metric_name: str,
     ) -> str:
 
         analysis_result = context.analysis_results[0]
         formatted_result = context.formatted_results[0]
         source_financial_data = self._format_source_financial_data(
-            metric,
+            metric_name,
             context.financial_data,
         )
 
         return (
             f"User question: {context.question}\n\n"
-            f"Identified financial metric: {metric.value}\n\n"
+            f"Identified financial metric: {metric_name}\n\n"
             f"Source financial data:\n"
             f"{source_financial_data}\n\n"
             f"Deterministic calculation result:\n"
@@ -52,22 +51,22 @@ class FinancialReasoningPromptBuilder:
     def _build_multi_tool_prompt(
         self,
         context: FinancialReasoningContext,
-        metrics: list[FinancialMetric],
+        metric_names: list[str],
     ) -> str:
 
         analysis_sections = []
 
-        for index, metric in enumerate(metrics, start=1):
+        for index, metric_name in enumerate(metric_names, start=1):
             analysis_result = context.analysis_results[index - 1]
             formatted_result = context.formatted_results[index - 1]
             source_financial_data = self._format_source_financial_data(
-                metric,
+                metric_name,
                 context.financial_data,
             )
 
             analysis_sections.append(
                 f"Analysis {index}:\n"
-                f"Metric: {metric.value}\n\n"
+                f"Metric: {metric_name}\n\n"
                 f"Source financial data:\n"
                 f"{source_financial_data}\n\n"
                 f"Deterministic calculation result:\n"
@@ -93,34 +92,37 @@ class FinancialReasoningPromptBuilder:
 
     def _format_source_financial_data(
         self,
-        metric: FinancialMetric,
+        metric_name: str,
         financial_data: FinancialData,
     ) -> str:
 
-        if metric == FinancialMetric.CURRENT_RATIO:
+        if metric_name == FinancialMetric.CURRENT_RATIO.value:
             return (
                 f"- current_assets: {financial_data.current_assets}\n"
                 f"- current_liabilities: {financial_data.current_liabilities}"
             )
 
-        if metric == FinancialMetric.NET_ASSET_CHANGE:
+        if metric_name in (
+            FinancialMetric.NET_ASSET_CHANGE.value,
+            "net_assets_trend",
+        ):
             return (
                 f"- net_assets_beginning: {financial_data.net_assets_beginning}\n"
                 f"- net_assets_end: {financial_data.net_assets_end}\n"
                 f"- change_in_net_assets: {financial_data.change_in_net_assets}"
             )
 
-        if metric == FinancialMetric.PERCENTAGE_CHANGE:
+        if metric_name == FinancialMetric.PERCENTAGE_CHANGE.value:
             return (
                 f"- net_assets_beginning: {financial_data.net_assets_beginning}\n"
                 f"- net_assets_end: {financial_data.net_assets_end}"
             )
 
-        if metric == FinancialMetric.EXTRAORDINARY_LOSS:
+        if metric_name == FinancialMetric.EXTRAORDINARY_LOSS.value:
             return (
                 f"- extraordinary_loss: {financial_data.extraordinary_loss}"
             )
 
         raise ValueError(
-            f"Unsupported financial metric: {metric.value}"
+            f"Unsupported financial metric: {metric_name}"
         )

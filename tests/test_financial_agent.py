@@ -12,6 +12,10 @@ from app.domain.services.financial_analyzer import FinancialAnalyzer
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
 )
+from app.domain.services.financial_trend_analyzer import FinancialTrendAnalyzer
+from app.domain.services.financial_trend_result_formatter import (
+    FinancialTrendResultFormatter,
+)
 from app.application.agent.keyword_agent_tool_selector import (
     KeywordAgentToolSelector,
 )
@@ -23,6 +27,9 @@ from app.application.agent.financial_agent_tools import (
     AnalyzeExtraordinaryLossTool,
     AnalyzeNetAssetChangeTool,
     AnalyzePercentageChangeTool,
+)
+from app.application.agent.financial_trend_agent_tool import (
+    AnalyzeFinancialTrendTool,
 )
 
 
@@ -185,11 +192,14 @@ def create_financial_agent(
     if tools is None:
         analyzer = FinancialAnalyzer()
         formatter = FinancialResultFormatter()
+        trend_analyzer = FinancialTrendAnalyzer()
+        trend_formatter = FinancialTrendResultFormatter()
         tools = [
             AnalyzeCurrentRatioTool(analyzer, formatter),
             AnalyzeNetAssetChangeTool(analyzer, formatter),
             AnalyzePercentageChangeTool(analyzer, formatter),
             AnalyzeExtraordinaryLossTool(analyzer, formatter),
+            AnalyzeFinancialTrendTool(trend_analyzer, trend_formatter),
         ]
 
     if prompt_builder is None:
@@ -512,3 +522,73 @@ def test_keyword_selector_executes_multiple_tools_for_multi_intent_question():
     assert llm_client.generate_call_count == 1
     assert "Current ratio: 33.26" in llm_client.last_prompt
     assert "Net asset change: 170984.00" in llm_client.last_prompt
+
+
+def test_trend_question_executes_financial_trend_tool_and_preserves_rich_result():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    prompt_builder = CapturingPromptBuilder()
+    llm_client = FakeLLMClient()
+
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+        prompt_builder=prompt_builder,
+    )
+
+    agent.run("What is the trend in net assets?")
+
+    assert repository.get_call_count == 1
+    assert llm_client.generate_call_count == 1
+    assert [
+        result.metric for result in prompt_builder.last_context.analysis_results
+    ] == ["net_assets_trend"]
+    assert prompt_builder.last_context.formatted_results[0] == (
+        "Financial trend (net_assets): "
+        "prior value 100000.00, "
+        "current value 270984.00, "
+        "absolute change 170984.00, "
+        "percentage change 170.98%"
+    )
+    assert "prior value 100000.00" in llm_client.last_prompt
+    assert "current value 270984.00" in llm_client.last_prompt
+    assert "absolute change 170984.00" in llm_client.last_prompt
+    assert "percentage change 170.98%" in llm_client.last_prompt
+    assert "Identified financial metric: net_assets_trend" in llm_client.last_prompt
+
+
+def test_financial_agent_with_llm_selector_selects_financial_trend_tool():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    prompt_builder = CapturingPromptBuilder()
+    selector_llm = ScriptedLLMClient("analyze_financial_trend")
+    answer_llm = FakeLLMClient()
+
+    agent = create_financial_agent(
+        answer_llm,
+        repository,
+        prompt_builder=prompt_builder,
+        tool_selector=LLMAgentToolSelector(llm_client=selector_llm),
+    )
+
+    agent.run("What is the trend in net assets?")
+
+    assert repository.get_call_count == 1
+    assert answer_llm.generate_call_count == 1
+    assert prompt_builder.last_context.financial_data is repository.financial_data
+    assert [
+        result.metric for result in prompt_builder.last_context.analysis_results
+    ] == ["net_assets_trend"]
+    assert prompt_builder.last_context.formatted_results[0] == (
+        "Financial trend (net_assets): "
+        "prior value 100000.00, "
+        "current value 270984.00, "
+        "absolute change 170984.00, "
+        "percentage change 170.98%"
+    )
+    assert "analyze_financial_trend" in selector_llm.last_prompt
+    assert "prior value" in selector_llm.last_prompt
+    assert "percentage change" in selector_llm.last_prompt
+    assert "prior value 100000.00" in answer_llm.last_prompt
+    assert "percentage change 170.98%" in answer_llm.last_prompt
+    assert "Identified financial metric: net_assets_trend" in answer_llm.last_prompt

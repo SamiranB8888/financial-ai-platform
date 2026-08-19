@@ -62,6 +62,14 @@ def create_tools() -> dict[str, AgentTool]:
             "analyze_extraordinary_loss",
             "Analyze the extraordinary loss from financial data.",
         ),
+        "analyze_financial_trend": StubAgentTool(
+            "analyze_financial_trend",
+            (
+                "Analyze the trend and change of net assets over the available "
+                "period, including prior value, current value, absolute "
+                "change, and percentage change."
+            ),
+        ),
     }
 
 
@@ -114,6 +122,18 @@ def test_llm_selects_extraordinary_loss_tool():
     assert selected_tools[0].name == "analyze_extraordinary_loss"
 
 
+def test_llm_selects_financial_trend_tool():
+
+    llm_client = ScriptedLLMClient("analyze_financial_trend")
+    selector = LLMAgentToolSelector(llm_client=llm_client)
+    tools = create_tools()
+
+    selected_tools = selector.select("What is the trend in net assets?", tools)
+
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_financial_trend"
+
+
 def test_invalid_tool_name_raises_value_error():
 
     llm_client = ScriptedLLMClient("some_unknown_tool")
@@ -149,6 +169,18 @@ def test_empty_response_raises_value_error():
         selector.select("What is the current ratio?", tools)
 
 
+def test_whitespace_around_valid_tool_name_is_accepted_after_stripping():
+
+    llm_client = ScriptedLLMClient("  analyze_financial_trend  ")
+    selector = LLMAgentToolSelector(llm_client=llm_client)
+    tools = create_tools()
+
+    selected_tools = selector.select("What is the trend in net assets?", tools)
+
+    assert len(selected_tools) == 1
+    assert selected_tools[0].name == "analyze_financial_trend"
+
+
 def test_selection_prompt_contains_question_tools_and_instructions():
 
     llm_client = ScriptedLLMClient("analyze_current_ratio")
@@ -164,10 +196,14 @@ def test_selection_prompt_contains_question_tools_and_instructions():
     assert "analyze_net_asset_change" in prompt
     assert "analyze_percentage_change" in prompt
     assert "analyze_extraordinary_loss" in prompt
+    assert "analyze_financial_trend" in prompt
     assert tools["analyze_current_ratio"].description in prompt
     assert tools["analyze_net_asset_change"].description in prompt
     assert tools["analyze_percentage_change"].description in prompt
     assert tools["analyze_extraordinary_loss"].description in prompt
+    assert tools["analyze_financial_trend"].description in prompt
+    assert "prior value" in prompt
+    assert "percentage change" in prompt
     assert "Select exactly one tool." in prompt
     assert "Return only the tool name." in prompt
     assert "Allowed tool names:" in prompt
