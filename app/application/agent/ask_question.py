@@ -1,4 +1,10 @@
+from app.application.agent.financial_reasoning_prompt_builder import (
+    FinancialReasoningPromptBuilder,
+)
 from app.domain.entities.financial_question import FinancialQuestion
+from app.domain.entities.financial_reasoning_context import (
+    FinancialReasoningContext,
+)
 from app.domain.services.financial_analyzer import FinancialAnalyzer
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
@@ -21,12 +27,14 @@ class AskQuestionUseCase:
         analyzer: FinancialAnalyzer,
         formatter: FinancialResultFormatter,
         metric_mapper: QuestionMetricMapper,
+        prompt_builder: FinancialReasoningPromptBuilder,
     ):
         self.llm_client = llm_client
         self.financial_data_repository = financial_data_repository
         self.analyzer = analyzer
         self.formatter = formatter
         self.metric_mapper = metric_mapper
+        self.prompt_builder = prompt_builder
 
     def execute(self, question: str) -> str:
 
@@ -55,13 +63,16 @@ class AskQuestionUseCase:
             analysis_result
         )
 
-        # 7. Build prompt for the LLM
-        prompt = (
-            f"User question: {normalized_question}\n"
-            f"Financial result: {financial_answer}\n\n"
-            "Provide a concise and clear answer to the user's "
-            "financial question using the financial result above."
+        # 7. Build grounded reasoning context for the LLM
+        reasoning_context = FinancialReasoningContext(
+            question=normalized_question,
+            metric=metric,
+            financial_data=financial_data,
+            analysis_result=analysis_result,
+            formatted_result=financial_answer,
         )
+
+        prompt = self.prompt_builder.build(reasoning_context)
 
         # 8. Generate final answer using injected LLM
         return self.llm_client.generate(prompt)

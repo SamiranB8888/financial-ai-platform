@@ -1,4 +1,7 @@
 from app.application.agent.ask_question import AskQuestionUseCase
+from app.application.agent.financial_reasoning_prompt_builder import (
+    FinancialReasoningPromptBuilder,
+)
 from app.domain.entities.financial_data import FinancialData
 from app.domain.services.financial_analyzer import FinancialAnalyzer
 from app.domain.services.financial_result_formatter import (
@@ -38,6 +41,7 @@ def create_use_case(llm_client, repository):
         analyzer=FinancialAnalyzer(),
         formatter=FinancialResultFormatter(),
         metric_mapper=QuestionMetricMapper(),
+        prompt_builder=FinancialReasoningPromptBuilder(),
     )
 
 
@@ -84,6 +88,12 @@ def test_ask_question_passes_calculated_result_to_llm():
 
     assert result == "The current ratio is 33.26."
 
+    assert "User question: what is the current ratio?" in llm_client.last_prompt
+    assert "Identified financial metric: current_ratio" in llm_client.last_prompt
+    assert "- current_assets: 85718" in llm_client.last_prompt
+    assert "- current_liabilities: 2577" in llm_client.last_prompt
     assert "Current ratio: 33.26" in llm_client.last_prompt
+    assert "Use only the financial data and calculation results provided above." in llm_client.last_prompt
+    assert "Do not invent or estimate any numbers." in llm_client.last_prompt
 
     
