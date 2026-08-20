@@ -4,3 +4,7 @@ class InvalidFinancialQuestion(Exception):
 
 class LLMGenerationError(Exception):
     pass
+
+
+class ChunkNotFoundForRetrievalError(Exception):
+    pass
