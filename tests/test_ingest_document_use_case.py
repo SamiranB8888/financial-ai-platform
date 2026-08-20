@@ -1,10 +1,15 @@
 import pytest
 
 from app.application.documents.ingest_document import IngestDocumentUseCase
+from app.domain.entities.document_page import DocumentPage
 from app.domain.entities.financial_data import FinancialData
 from app.domain.entities.financial_statement import FinancialStatement
+from app.domain.services.document_chunker import DocumentChunker
 from app.domain.services.financial_statement_mapper import (
     FinancialStatementMapper,
+)
+from app.infrastructure.repositories.in_memory_document_chunk_repository import (
+    InMemoryDocumentChunkRepository,
 )
 
 
@@ -43,12 +48,30 @@ def create_complete_statement() -> FinancialStatement:
     )
 
 
-def create_use_case(parser, repository):
+class FakeDocumentPageExtractor:
+
+    def extract(self, content: bytes, source):
+        return [
+            DocumentPage(
+                source_id=source.source_id,
+                page_number=1,
+                text=content.decode("utf-8", errors="replace"),
+            )
+        ]
+
+
+def create_use_case(parser, repository, chunk_repository=None):
+
+    if chunk_repository is None:
+        chunk_repository = InMemoryDocumentChunkRepository()
 
     return IngestDocumentUseCase(
         parser=parser,
         mapper=FinancialStatementMapper(),
         financial_data_repository=repository,
+        page_extractor=FakeDocumentPageExtractor(),
+        chunker=DocumentChunker(),
+        chunk_repository=chunk_repository,
     )
 
 

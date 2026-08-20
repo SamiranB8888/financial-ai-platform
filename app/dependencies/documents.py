@@ -1,11 +1,21 @@
 from app.application.documents.ingest_document import IngestDocumentUseCase
 from app.dependencies.agent import financial_data_repository
+from app.domain.services.document_chunker import DocumentChunker
 from app.domain.services.financial_statement_mapper import (
     FinancialStatementMapper,
+)
+from app.infrastructure.documents.composite_document_page_extractor import (
+    CompositeDocumentPageExtractor,
 )
 from app.infrastructure.parsers.composite_document_parser import (
     CompositeDocumentParser,
 )
+from app.infrastructure.repositories.in_memory_document_chunk_repository import (
+    InMemoryDocumentChunkRepository,
+)
+
+
+document_chunk_repository = InMemoryDocumentChunkRepository()
 
 
 def get_ingest_document_use_case() -> IngestDocumentUseCase:
@@ -14,8 +24,15 @@ def get_ingest_document_use_case() -> IngestDocumentUseCase:
 
     mapper = FinancialStatementMapper()
 
+    page_extractor = CompositeDocumentPageExtractor()
+
+    chunker = DocumentChunker()
+
     return IngestDocumentUseCase(
         parser=parser,
         mapper=mapper,
         financial_data_repository=financial_data_repository,
+        page_extractor=page_extractor,
+        chunker=chunker,
+        chunk_repository=document_chunk_repository,
     )

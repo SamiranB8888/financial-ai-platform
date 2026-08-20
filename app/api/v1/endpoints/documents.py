@@ -21,7 +21,11 @@ def upload_document(
 
     content = file.file.read()
 
-    financial_data = use_case.execute(content)
+    financial_data = use_case.execute(
+        content,
+        filename=file.filename,
+        content_type=file.content_type,
+    )
 
     return {
         "message": "Document uploaded successfully",
