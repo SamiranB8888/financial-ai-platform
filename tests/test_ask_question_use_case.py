@@ -17,6 +17,7 @@ from app.application.agent.keyword_agent_tool_selector import (
 )
 from app.domain.entities.financial_data import FinancialData
 from app.domain.services.financial_analyzer import FinancialAnalyzer
+from app.domain.services.financial_evidence_builder import FinancialEvidenceBuilder
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
 )
@@ -76,6 +77,7 @@ def create_use_case(llm_client, repository):
         tools=tools,
         prompt_builder=FinancialReasoningPromptBuilder(),
         tool_selector=tool_selector,
+        evidence_builder=FinancialEvidenceBuilder(),
     )
 
     return AskQuestionUseCase(financial_agent=financial_agent)
@@ -175,3 +177,48 @@ def test_ask_question_multi_intent_produces_grounded_multi_tool_prompt():
     assert "- extraordinary_loss:" not in prompt
     assert "Do not perform new financial calculations." in prompt
     assert "Address all aspects of the user's question." in prompt
+
+
+def test_ask_question_populates_reasoning_context_with_evidence():
+
+    class CapturingPromptBuilder(FinancialReasoningPromptBuilder):
+
+        def __init__(self):
+            self.last_context = None
+
+        def build(self, context):
+            self.last_context = context
+            return super().build(context)
+
+    llm_client = FakeLLMClient()
+    repository = FakeFinancialDataRepository()
+    prompt_builder = CapturingPromptBuilder()
+
+    analyzer = FinancialAnalyzer()
+    formatter = FinancialResultFormatter()
+    trend_analyzer = FinancialTrendAnalyzer()
+    trend_formatter = FinancialTrendResultFormatter()
+    tools = [
+        AnalyzeCurrentRatioTool(analyzer, formatter),
+        AnalyzeNetAssetChangeTool(analyzer, formatter),
+        AnalyzePercentageChangeTool(analyzer, formatter),
+        AnalyzeExtraordinaryLossTool(analyzer, formatter),
+        AnalyzeFinancialTrendTool(trend_analyzer, trend_formatter),
+    ]
+
+    financial_agent = FinancialAgent(
+        llm_client=llm_client,
+        financial_data_repository=repository,
+        tools=tools,
+        prompt_builder=prompt_builder,
+        tool_selector=KeywordAgentToolSelector(),
+        evidence_builder=FinancialEvidenceBuilder(),
+    )
+    use_case = AskQuestionUseCase(financial_agent=financial_agent)
+
+    use_case.execute("What is the current ratio?")
+
+    financial_data = prompt_builder.last_context.financial_data
+    expected_evidence = FinancialEvidenceBuilder().build(financial_data)
+
+    assert prompt_builder.last_context.evidence == expected_evidence

@@ -16,6 +16,9 @@ from app.application.agent.keyword_agent_tool_selector import (
     KeywordAgentToolSelector,
 )
 from app.domain.services.financial_analyzer import FinancialAnalyzer
+from app.domain.services.financial_evidence_builder import (
+    FinancialEvidenceBuilder,
+)
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
 )
@@ -45,6 +48,8 @@ def get_ask_question_use_case() -> AskQuestionUseCase:
     trend_formatter = FinancialTrendResultFormatter()
 
     prompt_builder = FinancialReasoningPromptBuilder()
+
+    evidence_builder = FinancialEvidenceBuilder()
 
     tools = [
         AnalyzeCurrentRatioTool(
@@ -77,6 +82,7 @@ def get_ask_question_use_case() -> AskQuestionUseCase:
         tools=tools,
         prompt_builder=prompt_builder,
         tool_selector=tool_selector,
+        evidence_builder=evidence_builder,
     )
 
     return AskQuestionUseCase(financial_agent=financial_agent)

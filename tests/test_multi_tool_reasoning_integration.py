@@ -13,6 +13,7 @@ from app.application.agent.keyword_agent_tool_selector import (
 )
 from app.domain.entities.financial_data import FinancialData
 from app.domain.services.financial_analyzer import FinancialAnalyzer
+from app.domain.services.financial_evidence_builder import FinancialEvidenceBuilder
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
 )
@@ -72,6 +73,7 @@ def create_integrated_agent(llm_client, repository):
         tools=tools,
         prompt_builder=FinancialReasoningPromptBuilder(),
         tool_selector=KeywordAgentToolSelector(),
+        evidence_builder=FinancialEvidenceBuilder(),
     )
 
 

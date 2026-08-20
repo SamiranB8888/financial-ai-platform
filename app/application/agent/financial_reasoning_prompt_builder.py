@@ -30,6 +30,7 @@ class FinancialReasoningPromptBuilder:
             metric_name,
             context.financial_data,
         )
+        evidence_section = self._format_evidence_section(context)
 
         return (
             f"User question: {context.question}\n\n"
@@ -42,10 +43,8 @@ class FinancialReasoningPromptBuilder:
             f"- metric: {analysis_result.metric}\n"
             f"- value: {analysis_result.value}\n"
             f"- unit: {analysis_result.unit}\n\n"
-            "Instructions:\n"
-            "- Use only the financial data and calculation results provided above.\n"
-            "- Do not invent or estimate any numbers.\n"
-            "- Explain the financial result clearly in response to the user's question."
+            f"{evidence_section}"
+            f"{self._format_single_tool_instructions()}"
         )
 
     def _build_multi_tool_prompt(
@@ -78,14 +77,69 @@ class FinancialReasoningPromptBuilder:
             )
 
         analyses = "\n\n".join(analysis_sections)
+        evidence_section = self._format_evidence_section(context)
 
         return (
             f"User question: {context.question}\n\n"
             f"{analyses}\n\n"
+            f"{evidence_section}"
+            f"{self._format_multi_tool_instructions()}"
+        )
+
+    def _format_evidence_section(
+        self,
+        context: FinancialReasoningContext,
+    ) -> str:
+
+        if not context.evidence:
+            return ""
+
+        evidence_lines = [
+            (
+                f"- {item.metric} = {item.value} "
+                f"(source: {item.source})"
+            )
+            for item in context.evidence
+        ]
+
+        return (
+            "Evidence / Source Facts:\n\n"
+            f"{chr(10).join(evidence_lines)}\n\n"
+        )
+
+    def _format_single_tool_instructions(self) -> str:
+
+        return (
             "Instructions:\n"
-            "- Use only the financial data and calculation results provided above.\n"
+            "- Use only the financial data and calculation results "
+            "provided above.\n"
+            "- Use only the provided financial facts, deterministic "
+            "analysis results, and evidence.\n"
             "- Do not invent or estimate any numbers.\n"
+            "- Do not invent financial values.\n"
+            "- Do not estimate missing values.\n"
+            "- Do not introduce unsupported financial claims.\n"
+            "- Treat the provided evidence/source information as the "
+            "supporting basis for financial facts.\n"
+            "- Explain the financial result clearly in response to the "
+            "user's question."
+        )
+
+    def _format_multi_tool_instructions(self) -> str:
+
+        return (
+            "Instructions:\n"
+            "- Use only the financial data and calculation results "
+            "provided above.\n"
+            "- Use only the provided financial facts, deterministic "
+            "analysis results, and evidence.\n"
+            "- Do not invent or estimate any numbers.\n"
+            "- Do not invent financial values.\n"
+            "- Do not estimate missing values.\n"
             "- Do not perform new financial calculations.\n"
+            "- Do not introduce unsupported financial claims.\n"
+            "- Treat the provided evidence/source information as the "
+            "supporting basis for financial facts.\n"
             "- Explain each financial result clearly.\n"
             "- Address all aspects of the user's question."
         )

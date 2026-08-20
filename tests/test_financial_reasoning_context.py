@@ -2,6 +2,7 @@ from app.domain.entities.financial_analysis_result import (
     FinancialAnalysisResult,
 )
 from app.domain.entities.financial_data import FinancialData
+from app.domain.entities.financial_evidence import FinancialEvidence
 from app.domain.entities.financial_reasoning_context import (
     FinancialReasoningContext,
 )
@@ -48,3 +49,51 @@ def test_context_represents_multiple_tool_results_in_order():
         "Current ratio: 33.26",
         "Net asset change: 170984.00",
     ]
+
+
+def test_context_stores_financial_evidence():
+
+    evidence = [
+        FinancialEvidence(
+            metric="net_assets_end",
+            value=270984.0,
+            source="annual_report_2024.pdf",
+        ),
+        FinancialEvidence(
+            metric="current_assets",
+            value=85718.0,
+            source="balance_sheet",
+        ),
+    ]
+
+    context = FinancialReasoningContext(
+        question="what evidence supports the net assets value?",
+        financial_data=create_financial_data(),
+        analysis_results=[],
+        formatted_results=[],
+        evidence=evidence,
+    )
+
+    assert context.evidence == evidence
+    assert context.evidence[0].metric == "net_assets_end"
+    assert context.evidence[0].value == 270984.0
+    assert context.evidence[0].source == "annual_report_2024.pdf"
+    assert context.evidence[1].metric == "current_assets"
+
+
+def test_context_defaults_evidence_to_empty_list():
+
+    context = FinancialReasoningContext(
+        question="what is the current ratio?",
+        financial_data=create_financial_data(),
+        analysis_results=[
+            FinancialAnalysisResult(
+                metric="current_ratio",
+                value=33.2627,
+                unit="ratio",
+            ),
+        ],
+        formatted_results=["Current ratio: 33.26"],
+    )
+
+    assert context.evidence == []

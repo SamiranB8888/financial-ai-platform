@@ -9,6 +9,7 @@ from app.domain.entities.financial_analysis_result import (
 )
 from app.domain.entities.financial_data import FinancialData
 from app.domain.services.financial_analyzer import FinancialAnalyzer
+from app.domain.services.financial_evidence_builder import FinancialEvidenceBuilder
 from app.domain.services.financial_result_formatter import (
     FinancialResultFormatter,
 )
@@ -181,12 +182,18 @@ class ScriptedLLMClient:
         return self.response
 
 
+def create_expected_evidence(financial_data: FinancialData):
+
+    return FinancialEvidenceBuilder().build(financial_data)
+
+
 def create_financial_agent(
     llm_client,
     repository,
     tools=None,
     prompt_builder=None,
     tool_selector=None,
+    evidence_builder=None,
 ):
 
     if tools is None:
@@ -208,12 +215,16 @@ def create_financial_agent(
     if tool_selector is None:
         tool_selector = KeywordAgentToolSelector()
 
+    if evidence_builder is None:
+        evidence_builder = FinancialEvidenceBuilder()
+
     return FinancialAgent(
         llm_client=llm_client,
         financial_data_repository=repository,
         tools=tools,
         prompt_builder=prompt_builder,
         tool_selector=tool_selector,
+        evidence_builder=evidence_builder,
     )
 
 
@@ -266,6 +277,32 @@ def test_same_financial_data_used_for_tool_and_reasoning_context():
 
     assert tools[0].last_financial_data is repository.financial_data
     assert prompt_builder.last_context.financial_data is repository.financial_data
+    assert prompt_builder.last_context.evidence == create_expected_evidence(
+        repository.financial_data
+    )
+
+
+def test_reasoning_context_contains_expected_evidence():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    prompt_builder = CapturingPromptBuilder()
+    agent = create_financial_agent(
+        FakeLLMClient(),
+        repository,
+        tools=create_recording_tools(),
+        prompt_builder=prompt_builder,
+    )
+
+    agent.run("What is the current ratio?")
+
+    assert prompt_builder.last_context.evidence == create_expected_evidence(
+        repository.financial_data
+    )
+    assert prompt_builder.last_context.evidence[0].metric == "current_assets"
+    assert prompt_builder.last_context.evidence[0].value == (
+        repository.financial_data.current_assets
+    )
+    assert prompt_builder.last_context.evidence[0].source == "financial_data"
 
 
 def test_grounded_prompt_is_produced():

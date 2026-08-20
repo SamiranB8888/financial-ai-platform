@@ -9,6 +9,7 @@ from app.domain.entities.financial_metric import FinancialMetric
 from app.domain.entities.financial_reasoning_context import (
     FinancialReasoningContext,
 )
+from app.domain.services.financial_evidence_builder import FinancialEvidenceBuilder
 
 
 def create_financial_data() -> FinancialData:
@@ -66,6 +67,22 @@ def create_context(metric: FinancialMetric) -> FinancialReasoningContext:
     )
 
 
+def create_context_with_evidence(
+    metric: FinancialMetric,
+) -> FinancialReasoningContext:
+
+    context = create_context(metric)
+    evidence = FinancialEvidenceBuilder().build(context.financial_data)
+
+    return FinancialReasoningContext(
+        question=context.question,
+        financial_data=context.financial_data,
+        analysis_results=context.analysis_results,
+        formatted_results=context.formatted_results,
+        evidence=evidence,
+    )
+
+
 def test_prompt_includes_user_question_and_metric():
 
     builder = FinancialReasoningPromptBuilder()
@@ -110,6 +127,16 @@ def test_prompt_includes_grounding_instructions():
 
     assert "Use only the financial data and calculation results provided above." in prompt
     assert "Do not invent or estimate any numbers." in prompt
+    assert (
+        "Use only the provided financial facts, deterministic analysis "
+        "results, and evidence."
+    ) in prompt
+    assert "Do not estimate missing values." in prompt
+    assert "Do not introduce unsupported financial claims." in prompt
+    assert (
+        "Treat the provided evidence/source information as the supporting "
+        "basis for financial facts."
+    ) in prompt
     assert "Explain the financial result clearly" in prompt
 
 
@@ -186,6 +213,97 @@ def test_multi_tool_prompt_includes_all_results_and_relevant_source_fields():
     assert "Do not perform new financial calculations." in prompt
     assert "Explain each financial result clearly." in prompt
     assert "Address all aspects of the user's question." in prompt
+
+
+def test_prompt_includes_evidence_section_when_evidence_is_present():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_context_with_evidence(FinancialMetric.CURRENT_RATIO)
+
+    prompt = builder.build(context)
+
+    assert "Evidence / Source Facts:" in prompt
+
+
+def test_prompt_includes_all_supplied_evidence_metrics():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_context_with_evidence(FinancialMetric.CURRENT_RATIO)
+
+    prompt = builder.build(context)
+
+    assert "- current_assets =" in prompt
+    assert "- current_liabilities =" in prompt
+    assert "- net_assets_beginning =" in prompt
+    assert "- net_assets_end =" in prompt
+    assert "- change_in_net_assets =" in prompt
+    assert "- extraordinary_loss =" in prompt
+
+
+def test_prompt_includes_evidence_values_and_source():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_context_with_evidence(FinancialMetric.CURRENT_RATIO)
+
+    prompt = builder.build(context)
+
+    assert "- current_assets = 85718 (source: financial_data)" in prompt
+    assert "- extraordinary_loss = -3126 (source: financial_data)" in prompt
+
+
+def test_prompt_preserves_evidence_ordering():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_context_with_evidence(FinancialMetric.CURRENT_RATIO)
+
+    prompt = builder.build(context)
+
+    assert prompt.index("- current_assets =") < prompt.index(
+        "- current_liabilities ="
+    )
+    assert prompt.index("- current_liabilities =") < prompt.index(
+        "- net_assets_beginning ="
+    )
+    assert prompt.index("- net_assets_beginning =") < prompt.index(
+        "- net_assets_end ="
+    )
+    assert prompt.index("- net_assets_end =") < prompt.index(
+        "- change_in_net_assets ="
+    )
+    assert prompt.index("- change_in_net_assets =") < prompt.index(
+        "- extraordinary_loss ="
+    )
+
+
+def test_prompt_omits_evidence_section_when_evidence_is_empty():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_context(FinancialMetric.CURRENT_RATIO)
+
+    prompt = builder.build(context)
+
+    assert "Evidence / Source Facts:" not in prompt
+    assert "(source: financial_data)" not in prompt
+
+
+def test_multi_tool_prompt_includes_evidence_section_when_evidence_is_present():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_multi_tool_context()
+    context = FinancialReasoningContext(
+        question=context.question,
+        financial_data=context.financial_data,
+        analysis_results=context.analysis_results,
+        formatted_results=context.formatted_results,
+        evidence=FinancialEvidenceBuilder().build(context.financial_data),
+    )
+
+    prompt = builder.build(context)
+
+    assert "Evidence / Source Facts:" in prompt
+    assert "- current_assets = 85718 (source: financial_data)" in prompt
+    assert prompt.index("Analysis 2:") < prompt.index("Evidence / Source Facts:")
+    assert prompt.index("Evidence / Source Facts:") < prompt.index("Instructions:")
 
 
 def test_multi_tool_prompt_is_deterministic_for_same_context():
