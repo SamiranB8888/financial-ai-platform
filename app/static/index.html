@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Financial AI Assistant</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <div class="app">
+        <header class="app-header">
+            <h1>Financial AI Assistant</h1>
+            <p class="app-subtitle">Ask grounded questions about your financial data.</p>
+        </header>
+
+        <main class="chat-container">
+            <div
+                id="message-list"
+                class="message-list"
+                aria-live="polite"
+                aria-label="Conversation messages"
+            ></div>
+
+            <div id="loading-indicator" class="loading-indicator hidden" role="status">
+                Thinking...
+            </div>
+
+            <form id="chat-form" class="chat-form" novalidate>
+                <label class="sr-only" for="question-input">Financial question</label>
+                <input
+                    id="question-input"
+                    class="question-input"
+                    type="text"
+                    placeholder="Ask a financial question..."
+                    autocomplete="off"
+                    minlength="3"
+                    required
+                >
+                <button id="send-button" class="send-button" type="submit">Send</button>
+            </form>
+        </main>
+    </div>
+
+    <script src="/app.js"></script>
+</body>
+</html>

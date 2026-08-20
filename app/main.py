@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.endpoints.agent import router as agent_router
 from app.api.v1.endpoints.documents import router as documents_router
@@ -28,11 +31,10 @@ app.include_router(
     prefix="/api/v1/documents",
 )
 
+STATIC_DIR = Path(__file__).parent / "static"
 
-@app.get("/")
-def root():
-    return {
-        "message": settings.app_name,
-        "version": settings.app_version,
-        "environment": settings.environment,
-    }
+app.mount(
+    "/",
+    StaticFiles(directory=STATIC_DIR, html=True),
+    name="static",
+)
