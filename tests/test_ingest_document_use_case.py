@@ -8,6 +8,12 @@ from app.domain.services.document_chunker import DocumentChunker
 from app.domain.services.financial_statement_mapper import (
     FinancialStatementMapper,
 )
+from app.infrastructure.embeddings.fake_embedding_provider import (
+    FakeEmbeddingProvider,
+)
+from app.infrastructure.repositories.in_memory_chunk_embedding_repository import (
+    InMemoryChunkEmbeddingRepository,
+)
 from app.infrastructure.repositories.in_memory_document_chunk_repository import (
     InMemoryDocumentChunkRepository,
 )
@@ -60,10 +66,22 @@ class FakeDocumentPageExtractor:
         ]
 
 
-def create_use_case(parser, repository, chunk_repository=None):
+def create_use_case(
+    parser,
+    repository,
+    chunk_repository=None,
+    chunk_embedding_repository=None,
+    embedding_provider=None,
+):
 
     if chunk_repository is None:
         chunk_repository = InMemoryDocumentChunkRepository()
+
+    if chunk_embedding_repository is None:
+        chunk_embedding_repository = InMemoryChunkEmbeddingRepository()
+
+    if embedding_provider is None:
+        embedding_provider = FakeEmbeddingProvider()
 
     return IngestDocumentUseCase(
         parser=parser,
@@ -72,6 +90,8 @@ def create_use_case(parser, repository, chunk_repository=None):
         page_extractor=FakeDocumentPageExtractor(),
         chunker=DocumentChunker(),
         chunk_repository=chunk_repository,
+        embedding_provider=embedding_provider,
+        chunk_embedding_repository=chunk_embedding_repository,
     )
 
 

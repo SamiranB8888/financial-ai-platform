@@ -10,12 +10,20 @@ from app.infrastructure.documents.composite_document_page_extractor import (
 from app.infrastructure.parsers.composite_document_parser import (
     CompositeDocumentParser,
 )
+from app.infrastructure.embeddings.fake_embedding_provider import (
+    FakeEmbeddingProvider,
+)
+from app.infrastructure.repositories.in_memory_chunk_embedding_repository import (
+    InMemoryChunkEmbeddingRepository,
+)
 from app.infrastructure.repositories.in_memory_document_chunk_repository import (
     InMemoryDocumentChunkRepository,
 )
 
 
 document_chunk_repository = InMemoryDocumentChunkRepository()
+chunk_embedding_repository = InMemoryChunkEmbeddingRepository()
+embedding_provider = FakeEmbeddingProvider()
 
 
 def get_ingest_document_use_case() -> IngestDocumentUseCase:
@@ -35,4 +43,6 @@ def get_ingest_document_use_case() -> IngestDocumentUseCase:
         page_extractor=page_extractor,
         chunker=chunker,
         chunk_repository=document_chunk_repository,
+        embedding_provider=embedding_provider,
+        chunk_embedding_repository=chunk_embedding_repository,
     )
