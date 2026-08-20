@@ -163,7 +163,7 @@ tests/test_e2e_agent_grounded_reasoning_validation.py
 tests/test_e2e_api_regression.py
 ```
 
-**Latest count:** 267 passed (Step 10.8 validation)
+**Latest count:** 267 passed (Step 10.9 validation)
 
 ## Current Limitations
 
@@ -174,42 +174,27 @@ tests/test_e2e_api_regression.py
 - No `source_id` in agent API
 - No citations in API/UI
 - `FakeLLMClient` wired by default
-- `pytest` / `httpx` not in `requirements.txt`
+- Dev test dependencies in `requirements-dev.txt`
 
-## Current Git State (Step 10.8)
+## Current Git State (Step 10.9)
 
-**HEAD:** `a43768e` — Add document retrieval foundation
+**HEAD:** `081dcb5` — Integrate document retrieval and complete Day 10
 
-**Uncommitted production (Step 10.6):**
-- `FinancialAgent` retrieval integration
-- `FinancialReasoningContext.retrieved_chunks`
-- `FinancialReasoningPromptBuilder` retrieved section
-- `DocumentContextRetriever`, `DocumentSourceResolver`
-- `list_source_ids()` on chunk repository
-- Dependency wiring updates
+**Working tree:** clean except untracked `Day_9_context.md`
 
-**Uncommitted tests (Step 10.6–10.7):**
-- Agent retrieval tests, source resolver tests, context retriever tests
-- E2e validation test files
-- `tests/document_pipeline_helpers.py`
-
-**Uncommitted docs (Step 10.8):**
-- `README.md`
-- `DAY_10_CAPSTONE_COMPLETION.md`
-- `DAY_10_TECHNICAL_HANDOFF.md`
-
-**Untracked unrelated:** `Day_9_context.md` (empty placeholder)
+**Included in `081dcb5`:**
+- FinancialAgent retrieval integration (Step 10.6)
+- End-to-end validation tests (Step 10.7)
+- README and handoff documentation (Step 10.8)
 
 ## Next Logical Development Opportunities
 
-1. **Commit Steps 10.6–10.8** as separate logical commits
-2. **Real embedding provider** implementing `EmbeddingProvider`
-3. **Persistent vector store** implementing `ChunkEmbeddingRepository` or new `VectorStore` port
-4. **API: optional `source_id`** on agent ask endpoint
-5. **Citation response model** — extend schema without breaking existing clients (additive fields)
-6. **UI document upload** — wire to `/api/v1/documents/upload`
-7. **Production LLM wiring** — config-driven `FakeLLMClient` vs `RealLLMClient`
-8. **Add `pytest` to dev dependencies** — `requirements-dev.txt` or optional extras
+1. **Real embedding provider** implementing `EmbeddingProvider`
+2. **Persistent vector store** implementing `ChunkEmbeddingRepository` or new `VectorStore` port
+3. **API: optional `source_id`** on agent ask endpoint
+4. **Citation response model** — extend schema without breaking existing clients (additive fields)
+5. **UI document upload** — wire to `/api/v1/documents/upload`
+6. **Production LLM wiring** — config-driven `FakeLLMClient` vs `RealLLMClient`
 
 ## Application Startup
 

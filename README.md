@@ -221,7 +221,9 @@ Serves the chat UI (`app/static/index.html`).
 **Response:**
 ```json
 {
-  "status": "healthy"
+  "status": "healthy",
+  "service": "Financial AI Platform",
+  "version": "0.1.0"
 }
 ```
 
@@ -291,11 +293,10 @@ The UI does not upload documents; document ingestion is via the API.
 cd financial-ai-platform
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-pip install pytest httpx
+pip install -r requirements-dev.txt
 ```
 
-`httpx` is required for FastAPI `TestClient` used in tests. `pytest` is not listed in `requirements.txt` but is required to run the test suite.
+`requirements-dev.txt` includes runtime dependencies plus `pytest` and `httpx` for the test suite. For application runtime only, use `pip install -r requirements.txt`.
 
 Optional environment file:
 

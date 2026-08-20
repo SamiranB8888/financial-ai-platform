@@ -151,7 +151,7 @@ Final validated suite (excluding real LLM test):
 pytest --ignore=tests/test_real_llm_client.py
 ```
 
-**267 passed** at Step 10.8 validation.
+**267 passed** at Step 10.9 validation.
 
 Coverage includes unit, integration, API, UI, agent grounding, and end-to-end ingestion/retrieval/agent tests.
 
@@ -183,11 +183,9 @@ Coverage includes unit, integration, API, UI, agent grounding, and end-to-end in
 | `ab9cc39` | Add document embedding foundation |
 | `0ce333c` | Add vector search foundation |
 | `a43768e` | Add document retrieval foundation |
+| `081dcb5` | Integrate document retrieval and complete Day 10 |
 
-**Uncommitted at Step 10.8 completion:**
-- Step 10.6 — FinancialAgent + retrieval integration (production + tests)
-- Step 10.7 — End-to-end validation tests
-- Step 10.8 — README and handoff documentation
+**Repository state at Step 10.9:** clean working tree except untracked `Day_9_context.md`.
 
 ## 15. Known Limitations
 
@@ -198,7 +196,7 @@ Coverage includes unit, integration, API, UI, agent grounding, and end-to-end in
 - No API exposure of retrieved chunks or citations
 - No citation UI
 - Default LLM is `FakeLLMClient` in dependency wiring
-- `pytest` and `httpx` not in `requirements.txt` (needed for tests)
+- Dev test dependencies are in `requirements-dev.txt` (`pytest`, `httpx`)
 
 ## 16. Future Production Roadmap
 
