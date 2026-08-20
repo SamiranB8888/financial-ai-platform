@@ -9,6 +9,7 @@ from app.domain.entities.financial_metric import FinancialMetric
 from app.domain.entities.financial_reasoning_context import (
     FinancialReasoningContext,
 )
+from app.domain.entities.retrieved_chunk import RetrievedChunk
 from app.domain.services.financial_evidence_builder import FinancialEvidenceBuilder
 
 
@@ -363,3 +364,122 @@ def test_multi_tool_prompt_preserves_three_analysis_order():
     assert "- extraordinary_loss: -3126" in prompt
     assert "- change_in_net_assets:" not in prompt
     assert "- current_liabilities: 2577" in prompt
+
+
+def test_prompt_includes_retrieved_document_section_when_chunks_present():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_context_with_evidence(FinancialMetric.CURRENT_RATIO)
+    context = FinancialReasoningContext(
+        question=context.question,
+        financial_data=context.financial_data,
+        analysis_results=context.analysis_results,
+        formatted_results=context.formatted_results,
+        evidence=context.evidence,
+        retrieved_chunks=[
+            RetrievedChunk(
+                chunk_id="source-1:1:0",
+                source_id="source-1",
+                page_number=1,
+                text="current_assets: 120000",
+                similarity=0.95,
+            )
+        ],
+    )
+
+    prompt = builder.build(context)
+
+    assert "Retrieved Document Excerpts:" in prompt
+    assert (
+        "- chunk_id: source-1:1:0 | page: 1 | similarity: 0.95"
+        in prompt
+    )
+    assert "  current_assets: 120000" in prompt
+    assert prompt.index("Evidence / Source Facts:") < prompt.index(
+        "Retrieved Document Excerpts:"
+    )
+    assert prompt.index("Retrieved Document Excerpts:") < prompt.index(
+        "Instructions:"
+    )
+
+
+def test_prompt_omits_retrieved_document_section_when_chunks_empty():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_context_with_evidence(FinancialMetric.CURRENT_RATIO)
+
+    prompt = builder.build(context)
+
+    assert "Retrieved Document Excerpts:" not in prompt
+
+
+def test_prompt_preserves_retrieved_chunk_order():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_context_with_evidence(FinancialMetric.CURRENT_RATIO)
+    context = FinancialReasoningContext(
+        question=context.question,
+        financial_data=context.financial_data,
+        analysis_results=context.analysis_results,
+        formatted_results=context.formatted_results,
+        evidence=context.evidence,
+        retrieved_chunks=[
+            RetrievedChunk(
+                chunk_id="source-1:1:0",
+                source_id="source-1",
+                page_number=1,
+                text="first excerpt",
+                similarity=0.95,
+            ),
+            RetrievedChunk(
+                chunk_id="source-1:1:1",
+                source_id="source-1",
+                page_number=1,
+                text="second excerpt",
+                similarity=0.85,
+            ),
+        ],
+    )
+
+    prompt = builder.build(context)
+
+    assert prompt.index("first excerpt") < prompt.index("second excerpt")
+
+
+def test_prompt_includes_retrieved_document_instruction_lines():
+
+    builder = FinancialReasoningPromptBuilder()
+    context = create_context_with_evidence(FinancialMetric.CURRENT_RATIO)
+    context = FinancialReasoningContext(
+        question=context.question,
+        financial_data=context.financial_data,
+        analysis_results=context.analysis_results,
+        formatted_results=context.formatted_results,
+        evidence=context.evidence,
+        retrieved_chunks=[
+            RetrievedChunk(
+                chunk_id="source-1:1:0",
+                source_id="source-1",
+                page_number=1,
+                text="current_assets: 120000",
+                similarity=0.95,
+            )
+        ],
+    )
+
+    prompt = builder.build(context)
+
+    assert (
+        "Use retrieved document excerpts as supplementary context when relevant."
+        in prompt
+    )
+    assert (
+        "Financial numbers must still come from deterministic analysis "
+        "results and evidence."
+        in prompt
+    )
+    assert (
+        "Do not invent document content beyond the retrieved excerpts "
+        "shown above."
+        in prompt
+    )

@@ -226,7 +226,12 @@ def assert_prompt_contains_expected_evidence_lines(
 def extract_evidence_section(prompt: str) -> str:
 
     start = prompt.index("Evidence / Source Facts:")
-    end = prompt.index("Instructions:", start)
+
+    if "Retrieved Document Excerpts:" in prompt:
+        end = prompt.index("Retrieved Document Excerpts:", start)
+    else:
+        end = prompt.index("Instructions:", start)
+
     return prompt[start:end]
 
 
@@ -266,6 +271,8 @@ def create_financial_agent(
     prompt_builder=None,
     tool_selector=None,
     evidence_builder=None,
+    document_context_retriever=None,
+    retrieval_top_k=3,
 ):
 
     if tools is None:
@@ -297,6 +304,8 @@ def create_financial_agent(
         prompt_builder=prompt_builder,
         tool_selector=tool_selector,
         evidence_builder=evidence_builder,
+        document_context_retriever=document_context_retriever,
+        retrieval_top_k=retrieval_top_k,
     )
 
 

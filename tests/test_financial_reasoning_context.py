@@ -97,3 +97,21 @@ def test_context_defaults_evidence_to_empty_list():
     )
 
     assert context.evidence == []
+
+
+def test_context_defaults_retrieved_chunks_to_empty_list():
+
+    context = FinancialReasoningContext(
+        question="what is the current ratio?",
+        financial_data=create_financial_data(),
+        analysis_results=[
+            FinancialAnalysisResult(
+                metric="current_ratio",
+                value=33.2627,
+                unit="ratio",
+            ),
+        ],
+        formatted_results=["Current ratio: 33.26"],
+    )
+
+    assert context.retrieved_chunks == []

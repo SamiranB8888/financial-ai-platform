@@ -31,6 +31,7 @@ class FinancialReasoningPromptBuilder:
             context.financial_data,
         )
         evidence_section = self._format_evidence_section(context)
+        retrieved_section = self._format_retrieved_chunks_section(context)
 
         return (
             f"User question: {context.question}\n\n"
@@ -44,6 +45,7 @@ class FinancialReasoningPromptBuilder:
             f"- value: {analysis_result.value}\n"
             f"- unit: {analysis_result.unit}\n\n"
             f"{evidence_section}"
+            f"{retrieved_section}"
             f"{self._format_single_tool_instructions()}"
         )
 
@@ -78,11 +80,13 @@ class FinancialReasoningPromptBuilder:
 
         analyses = "\n\n".join(analysis_sections)
         evidence_section = self._format_evidence_section(context)
+        retrieved_section = self._format_retrieved_chunks_section(context)
 
         return (
             f"User question: {context.question}\n\n"
             f"{analyses}\n\n"
             f"{evidence_section}"
+            f"{retrieved_section}"
             f"{self._format_multi_tool_instructions()}"
         )
 
@@ -107,6 +111,28 @@ class FinancialReasoningPromptBuilder:
             f"{chr(10).join(evidence_lines)}\n\n"
         )
 
+    def _format_retrieved_chunks_section(
+        self,
+        context: FinancialReasoningContext,
+    ) -> str:
+
+        if not context.retrieved_chunks:
+            return ""
+
+        excerpt_lines = []
+
+        for chunk in context.retrieved_chunks:
+            excerpt_lines.append(
+                f"- chunk_id: {chunk.chunk_id} | page: {chunk.page_number} | "
+                f"similarity: {chunk.similarity}\n"
+                f"  {chunk.text}"
+            )
+
+        return (
+            "Retrieved Document Excerpts:\n\n"
+            f"{chr(10).join(excerpt_lines)}\n\n"
+        )
+
     def _format_single_tool_instructions(self) -> str:
 
         return (
@@ -121,6 +147,12 @@ class FinancialReasoningPromptBuilder:
             "- Do not introduce unsupported financial claims.\n"
             "- Treat the provided evidence/source information as the "
             "supporting basis for financial facts.\n"
+            "- Use retrieved document excerpts as supplementary context when "
+            "relevant.\n"
+            "- Financial numbers must still come from deterministic analysis "
+            "results and evidence.\n"
+            "- Do not invent document content beyond the retrieved excerpts "
+            "shown above.\n"
             "- Explain the financial result clearly in response to the "
             "user's question."
         )
@@ -140,6 +172,12 @@ class FinancialReasoningPromptBuilder:
             "- Do not introduce unsupported financial claims.\n"
             "- Treat the provided evidence/source information as the "
             "supporting basis for financial facts.\n"
+            "- Use retrieved document excerpts as supplementary context when "
+            "relevant.\n"
+            "- Financial numbers must still come from deterministic analysis "
+            "results and evidence.\n"
+            "- Do not invent document content beyond the retrieved excerpts "
+            "shown above.\n"
             "- Explain each financial result clearly.\n"
             "- Address all aspects of the user's question."
         )

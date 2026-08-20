@@ -17,3 +17,7 @@ class DocumentChunkRepository(ABC):
     @abstractmethod
     def get_chunks_by_source(self, source_id: str) -> list[DocumentChunk]:
         pass
+
+    @abstractmethod
+    def list_source_ids(self) -> list[str]:
+        pass

@@ -37,6 +37,8 @@ financial_data_repository = InMemoryFinancialDataRepository()
 
 def get_ask_question_use_case() -> AskQuestionUseCase:
 
+    from app.dependencies.documents import document_context_retriever
+
     llm_client = FakeLLMClient()
 
     analyzer = FinancialAnalyzer()
@@ -83,6 +85,8 @@ def get_ask_question_use_case() -> AskQuestionUseCase:
         prompt_builder=prompt_builder,
         tool_selector=tool_selector,
         evidence_builder=evidence_builder,
+        document_context_retriever=document_context_retriever,
+        retrieval_top_k=3,
     )
 
     return AskQuestionUseCase(financial_agent=financial_agent)
