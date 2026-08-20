@@ -33,6 +33,8 @@ from app.application.agent.financial_trend_agent_tool import (
     AnalyzeFinancialTrendTool,
 )
 
+import pytest
+
 
 class FakeLLMClient:
 
@@ -187,6 +189,76 @@ def create_expected_evidence(financial_data: FinancialData):
     return FinancialEvidenceBuilder().build(financial_data)
 
 
+EVIDENCE_METRIC_ORDER = [
+    "current_assets",
+    "current_liabilities",
+    "net_assets_beginning",
+    "net_assets_end",
+    "change_in_net_assets",
+    "extraordinary_loss",
+]
+
+
+def assert_prompt_contains_expected_evidence_lines(
+    prompt: str,
+    financial_data: FinancialData,
+):
+
+    assert "Evidence / Source Facts:" in prompt
+
+    expected_evidence = create_expected_evidence(financial_data)
+
+    for item in expected_evidence:
+        expected_line = (
+            f"- {item.metric} = {item.value} (source: {item.source})"
+        )
+        assert expected_line in prompt
+        assert "(source: financial_data)" in expected_line
+
+    for index in range(len(EVIDENCE_METRIC_ORDER) - 1):
+        current_metric = EVIDENCE_METRIC_ORDER[index]
+        next_metric = EVIDENCE_METRIC_ORDER[index + 1]
+        assert prompt.index(f"- {current_metric} =") < prompt.index(
+            f"- {next_metric} ="
+        )
+
+
+def extract_evidence_section(prompt: str) -> str:
+
+    start = prompt.index("Evidence / Source Facts:")
+    end = prompt.index("Instructions:", start)
+    return prompt[start:end]
+
+
+def assert_evidence_section_has_no_fake_provenance(prompt: str):
+
+    evidence_section = extract_evidence_section(prompt)
+
+    assert "page" not in evidence_section.lower()
+    assert ".pdf" not in evidence_section
+    assert "document citation" not in evidence_section.lower()
+
+
+def assert_prompt_contains_grounding_instruction_contract(prompt: str):
+
+    assert (
+        "Use only the provided financial facts, deterministic analysis "
+        "results, and evidence."
+    ) in prompt
+    assert "Do not introduce unsupported financial claims." in prompt
+    assert (
+        "Treat the provided evidence/source information as the supporting "
+        "basis for financial facts."
+    ) in prompt
+
+
+def assert_prompt_contains_full_grounding_contract(prompt: str):
+
+    assert_prompt_contains_grounding_instruction_contract(prompt)
+    assert "Do not invent financial values." in prompt
+    assert "Do not estimate missing values." in prompt
+
+
 def create_financial_agent(
     llm_client,
     repository,
@@ -303,6 +375,182 @@ def test_reasoning_context_contains_expected_evidence():
         repository.financial_data.current_assets
     )
     assert prompt_builder.last_context.evidence[0].source == "financial_data"
+
+
+def test_single_tool_final_prompt_includes_evidence_section():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    llm_client = FakeLLMClient()
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+        tools=create_recording_tools(),
+    )
+
+    agent.run("What is the current ratio?")
+
+    assert_prompt_contains_expected_evidence_lines(
+        llm_client.last_prompt,
+        repository.financial_data,
+    )
+    assert_prompt_contains_grounding_instruction_contract(
+        llm_client.last_prompt
+    )
+    assert_evidence_section_has_no_fake_provenance(llm_client.last_prompt)
+
+
+def test_final_prompt_evidence_matches_repository_financial_data():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    llm_client = FakeLLMClient()
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+        tools=create_recording_tools(),
+    )
+
+    agent.run("What is the current ratio?")
+
+    expected_evidence = create_expected_evidence(repository.financial_data)
+
+    for item in expected_evidence:
+        assert (
+            f"- {item.metric} = {item.value} (source: {item.source})"
+            in llm_client.last_prompt
+        )
+
+
+def test_multi_tool_final_prompt_places_evidence_before_instructions():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    llm_client = FakeLLMClient()
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+        tools=create_recording_tools(),
+        tool_selector=FixedAgentToolSelector(
+            [
+                "analyze_current_ratio",
+                "analyze_net_asset_change",
+            ]
+        ),
+    )
+
+    agent.run("What is the current ratio and net asset change?")
+
+    prompt = llm_client.last_prompt
+
+    assert prompt.index("Analysis 2:") < prompt.index("Evidence / Source Facts:")
+    assert prompt.index("Evidence / Source Facts:") < prompt.index("Instructions:")
+    assert_prompt_contains_expected_evidence_lines(
+        prompt,
+        repository.financial_data,
+    )
+
+
+def test_ratio_question_final_prompt_includes_analysis_and_evidence():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    llm_client = FakeLLMClient()
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+    )
+
+    agent.run("What is the current ratio?")
+
+    prompt = llm_client.last_prompt
+    financial_data = repository.financial_data
+
+    assert f"- current_assets: {financial_data.current_assets}" in prompt
+    assert f"- current_liabilities: {financial_data.current_liabilities}" in prompt
+    assert "Identified financial metric: current_ratio" in prompt
+    assert "Current ratio: 33.26" in prompt
+    assert "- value: 33.2627" in prompt
+    assert "Evidence / Source Facts:" in prompt
+    assert (
+        f"- current_assets = {financial_data.current_assets} "
+        f"(source: financial_data)"
+    ) in prompt
+    assert (
+        f"- current_liabilities = {financial_data.current_liabilities} "
+        f"(source: financial_data)"
+    ) in prompt
+    assert_prompt_contains_full_grounding_contract(prompt)
+
+
+def test_trend_question_final_prompt_includes_analysis_and_evidence():
+
+    repository = CountingFinancialDataRepository(create_financial_data())
+    llm_client = FakeLLMClient()
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+    )
+
+    agent.run("What is the trend in net assets?")
+
+    prompt = llm_client.last_prompt
+    financial_data = repository.financial_data
+    expected_trend_result = (
+        "Financial trend (net_assets): "
+        "prior value 100000.00, "
+        "current value 270984.00, "
+        "absolute change 170984.00, "
+        "percentage change 170.98%"
+    )
+
+    assert expected_trend_result in prompt
+    assert "Identified financial metric: net_assets_trend" in prompt
+    assert "Evidence / Source Facts:" in prompt
+    assert (
+        f"- net_assets_beginning = {financial_data.net_assets_beginning} "
+        f"(source: financial_data)"
+    ) in prompt
+    assert (
+        f"- net_assets_end = {financial_data.net_assets_end} "
+        f"(source: financial_data)"
+    ) in prompt
+    assert prompt.index(expected_trend_result) < prompt.index(
+        "Evidence / Source Facts:"
+    )
+    assert_prompt_contains_expected_evidence_lines(prompt, financial_data)
+    assert_prompt_contains_full_grounding_contract(prompt)
+
+
+def test_unsupported_revenue_question_fails_before_prompt_with_keyword_selector():
+
+    llm_client = FakeLLMClient()
+    repository = CountingFinancialDataRepository(create_financial_data())
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+    )
+
+    with pytest.raises(ValueError, match="Unable to identify financial metric"):
+        agent.run("What is the revenue?")
+
+    assert llm_client.generate_call_count == 0
+
+
+def test_unsupported_revenue_question_prompt_includes_grounding_contract():
+
+    llm_client = FakeLLMClient()
+    repository = CountingFinancialDataRepository(create_financial_data())
+    agent = create_financial_agent(
+        llm_client,
+        repository,
+        tool_selector=FixedAgentToolSelector(["analyze_current_ratio"]),
+    )
+
+    agent.run("What is the revenue?")
+
+    prompt = llm_client.last_prompt
+
+    assert "User question: what is the revenue?" in prompt
+    assert_prompt_contains_full_grounding_contract(prompt)
+    evidence_section = extract_evidence_section(prompt)
+    assert "revenue" not in evidence_section.lower()
 
 
 def test_grounded_prompt_is_produced():
@@ -592,6 +840,11 @@ def test_trend_question_executes_financial_trend_tool_and_preserves_rich_result(
     assert "absolute change 170984.00" in llm_client.last_prompt
     assert "percentage change 170.98%" in llm_client.last_prompt
     assert "Identified financial metric: net_assets_trend" in llm_client.last_prompt
+    assert "Evidence / Source Facts:" in llm_client.last_prompt
+    assert_prompt_contains_expected_evidence_lines(
+        llm_client.last_prompt,
+        repository.financial_data,
+    )
 
 
 def test_financial_agent_with_llm_selector_selects_financial_trend_tool():

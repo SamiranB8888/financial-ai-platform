@@ -115,6 +115,41 @@ def test_two_tool_question_integrates_selection_execution_and_grounded_prompt():
     assert "Address all aspects of the user's question." in prompt
 
 
+def test_two_tool_question_final_prompt_includes_analyses_and_evidence():
+
+    llm_client = CountingLLMClient()
+    repository = CountingFinancialDataRepository(create_financial_data())
+    agent = create_integrated_agent(llm_client, repository)
+
+    agent.run("What is the current ratio and how did net assets change?")
+
+    prompt = llm_client.last_prompt
+    financial_data = repository.financial_data
+    evidence_builder = FinancialEvidenceBuilder()
+
+    assert "Analysis 1:" in prompt
+    assert "Analysis 2:" in prompt
+    assert "Evidence / Source Facts:" in prompt
+    assert "Instructions:" in prompt
+    assert prompt.index("Analysis 1:") < prompt.index("Analysis 2:")
+    assert prompt.index("Analysis 2:") < prompt.index("Evidence / Source Facts:")
+    assert prompt.index("Evidence / Source Facts:") < prompt.index("Instructions:")
+    assert "Current ratio: 33.26" in prompt
+    assert "Net asset change: 170984.00" in prompt
+    assert prompt.index("Current ratio: 33.26") < prompt.index(
+        "Evidence / Source Facts:"
+    )
+    assert prompt.index("Net asset change: 170984.00") < prompt.index(
+        "Evidence / Source Facts:"
+    )
+
+    for item in evidence_builder.build(financial_data):
+        assert (
+            f"- {item.metric} = {item.value} (source: {item.source})"
+            in prompt
+        )
+
+
 def test_three_tool_question_integrates_all_analyses_into_final_prompt():
 
     llm_client = CountingLLMClient()
